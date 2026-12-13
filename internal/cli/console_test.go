@@ -1,0 +1,131 @@
+package cli
+
+import (
+	"context"
+	"encoding/base64"
+	"log/slog"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/vanducng/miu-cr/internal/config"
+	"github.com/vanducng/miu-cr/internal/console"
+	"github.com/vanducng/miu-cr/internal/store"
+)
+
+func TestHostConsoleGitHubNeedsItsClient(t *testing.T) {
+	key := base64.StdEncoding.EncodeToString([]byte(strings.Repeat("k", 32)))
+	t.Setenv(config.ConsoleSessionKeyEnv, key)
+	cfg := consoleHostConfig(false)
+	on := true
+	cfg.Host.Console.GitHub = &on
+	for _, tc := range []struct{ id, secret string }{{"", ""}, {"cid", ""}, {"", "csecret"}} {
+		t.Setenv(config.ConsoleGithubClientIDEnv, tc.id)
+		t.Setenv(config.ConsoleGithubClientSecretEnv, tc.secret)
+		if _, err := hostConsoleSecrets(cfg); err == nil || strings.Contains(err.Error(), "csecret") {
+			t.Fatalf("id %q secret %q: err = %v", tc.id, tc.secret, err)
+		}
+	}
+	t.Setenv(config.ConsoleGithubClientIDEnv, "cid")
+	t.Setenv(config.ConsoleGithubClientSecretEnv, "csecret")
+	got, err := hostConsoleSecrets(cfg)
+	if err != nil || got.clientID != "cid" || got.clientSecret != "csecret" {
+		t.Fatalf("got %v err %v", got != nil, err)
+	}
+}
+
+func consoleHostConfig(password bool) config.HostConfig {
+	on := true
+	c := config.HostConsole{Enabled: &on, Environment: "staging", PublicURL: "https://code-review.example.com"}
+	if password {
+		c.Password = &on
+	}
+	return config.HostConfig{Host: config.HostRuntime{Console: c}}
+}
+
+func TestHostConsoleSecretsAreCheckedBeforeTheStoreOpens(t *testing.T) {
+	key := base64.StdEncoding.EncodeToString([]byte(strings.Repeat("k", 32)))
+	for name, tc := range map[string]struct {
+		key, password string
+		withPassword  bool
+		off           bool
+		wantErr       string
+		wantNil       bool
+	}{
+		"ok":                    {key: key},
+		"ok with the password":  {key: key, password: strings.Repeat("p", 16), withPassword: true},
+		"off":                   {off: true, wantNil: true},
+		"no key":                {wantErr: config.ConsoleSessionKeyEnv},
+		"key not base64":        {key: "not base64!", wantErr: config.ConsoleSessionKeyEnv},
+		"short key":             {key: base64.StdEncoding.EncodeToString([]byte("short")), wantErr: config.ConsoleSessionKeyEnv},
+		"short password":        {key: key, password: "short", withPassword: true, wantErr: config.ConsolePasswordEnv},
+		"password not required": {key: key},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(config.ConsoleSessionKeyEnv, tc.key)
+			t.Setenv(config.ConsolePasswordEnv, tc.password)
+			cfg := consoleHostConfig(tc.withPassword)
+			if tc.off {
+				off := false
+				cfg.Host.Console.Enabled = &off
+			}
+			got, err := hostConsoleSecrets(cfg)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("err = %v, want %s", err, tc.wantErr)
+				}
+				if strings.Contains(err.Error(), tc.key) && tc.key != "" || tc.password != "" && strings.Contains(err.Error(), tc.password) {
+					t.Fatal("the error carries a secret value")
+				}
+				return
+			}
+			if err != nil || (got == nil) != tc.wantNil {
+				t.Fatalf("got %v err %v", got, err)
+			}
+			if got != nil && tc.withPassword != (got.password != nil) {
+				t.Fatalf("password read = %v", got.password != nil)
+			}
+		})
+	}
+}
+
+func TestHostConsoleNeedsAConsoleStore(t *testing.T) {
+	_, err := newHostConsole(consoleHostConfig(false), struct{}{}, &consoleSecrets{key: []byte(strings.Repeat("k", 32))}, nil, nil)
+	if err == nil || !strings.Contains(err.Error(), "Postgres") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+// pruneOnlyStore records the audit cutoff the console prunes at.
+type pruneOnlyStore struct {
+	store.ConsoleStore
+	auditBefore time.Time
+}
+
+func (p *pruneOnlyStore) PruneConsole(_ context.Context, auditBefore, _ time.Time) error {
+	p.auditBefore = auditBefore
+	return nil
+}
+
+func TestHostConsoleKeepsAuditRowsForTheConfiguredTTL(t *testing.T) {
+	for name, tc := range map[string]struct {
+		ttl  string
+		want time.Duration
+	}{"set": {"720h", 720 * time.Hour}, "unset": {"", console.DefaultAuditRetention}} {
+		cfg := consoleHostConfig(false)
+		cfg.Host.Retention.ConsoleAuditTTL = tc.ttl
+		st := &pruneOnlyStore{}
+		con, err := newHostConsole(cfg, st, &consoleSecrets{key: []byte(strings.Repeat("k", 32))}, nil, slog.New(slog.DiscardHandler))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		before := time.Now()
+		con.PruneEvery(ctx, time.Hour)
+		after := time.Now()
+		if st.auditBefore.Before(before.Add(-tc.want)) || st.auditBefore.After(after.Add(-tc.want)) {
+			t.Errorf("%s: pruned before %v, want %v ago", name, st.auditBefore, tc.want)
+		}
+	}
+}

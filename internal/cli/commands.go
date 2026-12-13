@@ -163,6 +163,10 @@ func serveCommand(opts *options) *cobra.Command {
 				if err != nil {
 					return err
 				}
+				consoleSecrets, err := hostConsoleSecrets(hostCfg)
+				if err != nil {
+					return err
+				}
 				pollSourceChanged := cmd.Flags().Changed("poll-source")
 				src, err := serveHostPollSource(hostCfg, pollSource, pollSourceChanged)
 				if err != nil {
@@ -225,7 +229,28 @@ func serveCommand(opts *options) *cobra.Command {
 				if err != nil {
 					return &CLIError{Code: "serve.host_invalid", Message: config.RedactString(err.Error()), Hint: "check host config repos, accounts, and poll_source", Exit: 2}
 				}
-				return serve.RunHost(cmd.Context(), pool, runner)
+				if consoleSecrets == nil {
+					return serve.RunHost(cmd.Context(), pool, runner)
+				}
+				con, err := newHostConsole(hostCfg, hostStore, consoleSecrets, snapshot.TokenSources[hostCfg.Github.DefaultAccount], log)
+				if err != nil {
+					return err
+				}
+				g, gctx := errgroup.WithContext(cmd.Context())
+				g.Go(func() error {
+					con.PruneEvery(gctx, time.Hour)
+					return nil
+				})
+				g.Go(func() error {
+					return listenConsole(gctx, consoleAddr(hostCfg), con.Handler(), log)
+				})
+				g.Go(func() error {
+					return serve.RunHost(gctx, pool, runner)
+				})
+				if err := g.Wait(); err != nil {
+					return &CLIError{Code: "serve.host_invalid", Message: config.RedactString(err.Error()), Exit: 1}
+				}
+				return nil
 			}
 			secret := strings.TrimSpace(os.Getenv("WEBHOOK_SECRET"))
 			// Webhook is the default; --poll without a secret runs poll-only,

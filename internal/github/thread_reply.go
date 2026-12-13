@@ -132,17 +132,18 @@ type ThreadReplyJudge interface {
 
 // ThreadReplyJudgeInput is the only context a reply judgment may see.
 type ThreadReplyJudgeInput struct {
-	Intent      ReplyIntent
-	Path        string
-	Line        int
-	Title       string
-	Severity    string
-	FindingBody string
-	Reply       string
-	Reason      string
-	CommitSHA   string
-	CommitPatch string
-	LineInPatch bool
+	Intent       ReplyIntent
+	Path         string
+	Line         int
+	Title        string
+	Severity     string
+	FindingBody  string
+	Reply        string
+	Reason       string
+	CommitSHA    string
+	CommitPatch  string
+	LineInPatch  bool
+	FileInCommit bool
 }
 
 // ThreadReplyVerdict is the judge's accept/reject plus a one-line explanation.
@@ -496,6 +497,7 @@ func decideReply(ctx stdctx.Context, client Client, info *PRInfo, parsed ParsedR
 			Intent: parsed.Intent, Path: target.Entry.Path, Line: target.Entry.Line, Title: target.Entry.Title,
 			Severity: target.Entry.Sev, FindingBody: clipText(target.Body, 2000), Reply: parsed.Reason,
 			Reason: parsed.Reason, CommitSHA: check.fullSHA, CommitPatch: clipText(check.patch, fixPatchCap), LineInPatch: check.lineInPatch,
+			FileInCommit: check.fileChanged,
 		})
 		return verdict, check.fullSHA, err
 	}
@@ -539,7 +541,10 @@ func inspectFixCommit(ctx stdctx.Context, client Client, info *PRInfo, sha, reas
 	}
 	finding, rest, found := splitFindingFile(files, entry.Path)
 	if !found {
-		return fixCheck{fullSHA: full, reason: replyFixUnchanged}, "", nil
+		if len(files) == 0 {
+			return fixCheck{fullSHA: full, reason: replyFixUnchanged}, "", nil
+		}
+		return fixCheck{fullSHA: full, patch: renderOtherFilesPatch(files, reason)}, "", nil
 	}
 	lineInPatch := entry.Line <= 0 || strings.TrimSpace(finding.Patch) == "" || patchTouchesLine(finding.Patch, entry.Line)
 	return fixCheck{
@@ -575,6 +580,24 @@ func splitFindingFile(files []fixCommitFile, path string) (fixCommitFile, []fixC
 }
 
 func renderFixPatch(finding fixCommitFile, rest []fixCommitFile, reason string) string {
+	otherBudget := 0
+	if len(rest) > 0 {
+		otherBudget = fixPatchOtherCap
+	}
+	var b strings.Builder
+	writeFilePatch(&b, finding, fixPatchCap-otherBudget)
+	return writeOtherPatches(&b, rest, reason)
+}
+
+// renderOtherFilesPatch is the patch of a commit that leaves the finding's
+// file alone: every file, the ones the reply names first, within the same
+// budget as a fix in the finding's file.
+func renderOtherFilesPatch(files []fixCommitFile, reason string) string {
+	var b strings.Builder
+	return writeOtherPatches(&b, append([]fixCommitFile(nil), files...), reason)
+}
+
+func writeOtherPatches(b *strings.Builder, rest []fixCommitFile, reason string) string {
 	sort.Slice(rest, func(i, j int) bool {
 		im := reasonNamesPath(reason, rest[i].Path)
 		jm := reasonNamesPath(reason, rest[j].Path)
@@ -583,12 +606,6 @@ func renderFixPatch(finding fixCommitFile, rest []fixCommitFile, reason string) 
 		}
 		return rest[i].Path < rest[j].Path
 	})
-	otherBudget := 0
-	if len(rest) > 0 {
-		otherBudget = fixPatchOtherCap
-	}
-	var b strings.Builder
-	writeFilePatch(&b, finding, fixPatchCap-otherBudget)
 	remaining := fixPatchCap - b.Len()
 	omitted := false
 	for _, f := range rest {
@@ -597,7 +614,7 @@ func renderFixPatch(finding fixCommitFile, rest []fixCommitFile, reason string) 
 			break
 		}
 		before := b.Len()
-		writeFilePatch(&b, f, remaining)
+		writeFilePatch(b, f, remaining)
 		used := b.Len() - before
 		if used == 0 {
 			omitted = true
@@ -645,13 +662,21 @@ func writeFilePatch(b *strings.Builder, f fixCommitFile, budget int) {
 	}
 	room := budget - len(header)
 	if len(body) > room {
-		body = clipText(body, room)
+		const clipped = "... clipped\n"
+		keep := room - len(clipped) - 1
+		if keep <= 0 {
+			return
+		}
+		body = clipText(body, keep)
 		if body == "" {
 			return
 		}
-		if !strings.HasSuffix(body, "\n") && len(body)+1 <= room {
+		if i := strings.LastIndexByte(body, '\n'); i >= 0 {
+			body = body[:i+1]
+		} else {
 			body += "\n"
 		}
+		body += clipped
 	}
 	b.WriteString(header)
 	b.WriteString(body)
@@ -691,6 +716,9 @@ func reasonNamesPath(reason, path string) bool {
 }
 
 func deterministicFixVerdict(check fixCheck, entry LedgerEntry) ThreadReplyVerdict {
+	if !check.fileChanged {
+		return ThreadReplyVerdict{Accept: false, reason: replyFixUnchanged}
+	}
 	if entry.Line > 0 && strings.TrimSpace(check.patch) != "" && !check.lineInPatch {
 		return ThreadReplyVerdict{Accept: false, reason: replyFixLine}
 	}

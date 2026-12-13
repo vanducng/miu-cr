@@ -1,4 +1,5 @@
 ---
+# Checks adapted from cloudflare/security-audit-skill (MIT).
 description: Baseline security checks for any change.
 alwaysApply: true
 ---
@@ -6,11 +7,17 @@ Prefer precision over recall: a false positive costs more reviewer trust than a 
 
 # Security
 
-- Injection — SQL, command, template, XSS. Watch for string concat or formatted strings built into queries, shells, or HTML.
-- Hardcoded secrets, tokens, API keys; anything resembling base64 or hex of 32+ chars.
-- Auth scoping: distinguish user vs tenant vs session identity; never trust the wrong one.
-- SSRF, path traversal, and open redirects on any URL or path read from input.
-- Validate and sanitize untrusted input before it reaches a sink.
+Report only a proven boundary failure: visible code shows input or a lower-privilege caller reaching a sink it should not. Severity needs impact (P0/P1: reachable data access, code execution or takeover); a hardening gap with no shown path is P3/P4.
+
+- Injection: SQL, command, template, XSS.
+- Secrets in code, logs, errors or responses.
+- A missing peer access check (what sibling routes, jobs or queries apply); the wrong identity (user, tenant, session) trusted.
+- SSRF, path traversal, open redirects; unsafe deserialization and uploads.
+- Webhooks acting before the signature check; replays.
+- CI and supply chain: PR text in a workflow `run:`; `pull_request_target` running PR code; unpinned third-party actions; unknown-source or look-alike dependencies, install scripts.
+- Public exposure, wildcard IAM, personal data in logs or responses.
+- Input-fed work without a timeout or size limit.
+- Prompt injection reaching tools; model output run as code.
 
 Do not report when:
 - String-built SQL interpolates only compile-time constants or allowlisted identifiers (table/column names), with all values still parameterized.

@@ -1,0 +1,132 @@
+package cli
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"log/slog"
+	"net/http"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/vanducng/miu-cr/internal/config"
+	"github.com/vanducng/miu-cr/internal/console"
+	"github.com/vanducng/miu-cr/internal/console/ui"
+	"github.com/vanducng/miu-cr/internal/serve"
+	"github.com/vanducng/miu-cr/internal/store"
+)
+
+type consoleSecrets struct {
+	key          []byte
+	password     []byte
+	clientID     string
+	clientSecret string
+}
+
+// hostConsoleSecrets reads the console's secrets from the environment when
+// host.console is on, or returns nil. A missing secret stops the process
+// before it opens the store. Values are never logged.
+func hostConsoleSecrets(cfg config.HostConfig) (*consoleSecrets, error) {
+	c := cfg.Host.Console
+	if !c.On() {
+		return nil, nil
+	}
+	key, err := base64.StdEncoding.DecodeString(strings.TrimSpace(os.Getenv(config.ConsoleSessionKeyEnv)))
+	if err != nil || len(key) < 32 {
+		return nil, &CLIError{Code: "serve.secret_required", Message: config.ConsoleSessionKeyEnv + " must be the base64 of at least 32 random bytes when host.console is on", Exit: 2}
+	}
+	s := &consoleSecrets{key: key}
+	if c.PasswordOn() {
+		pw := strings.TrimSpace(os.Getenv(config.ConsolePasswordEnv))
+		if len(pw) < 16 {
+			return nil, &CLIError{Code: "serve.secret_required", Message: config.ConsolePasswordEnv + " must hold at least 16 characters when host.console.password is on", Exit: 2}
+		}
+		s.password = []byte(pw)
+	}
+	if c.GitHubOn() {
+		s.clientID = strings.TrimSpace(os.Getenv(config.ConsoleGithubClientIDEnv))
+		s.clientSecret = strings.TrimSpace(os.Getenv(config.ConsoleGithubClientSecretEnv))
+		if s.clientID == "" || s.clientSecret == "" {
+			return nil, &CLIError{Code: "serve.secret_required", Message: config.ConsoleGithubClientIDEnv + " and " + config.ConsoleGithubClientSecretEnv + " are required when host.console.github is on", Exit: 2}
+		}
+	}
+	return s, nil
+}
+
+// newHostConsole builds the console. appToken reads org and team membership
+// with the default GitHub account; nil leaves only the console_users rows.
+func newHostConsole(cfg config.HostConfig, st any, secrets *consoleSecrets, appToken serve.HostTokenSource, log *slog.Logger) (*console.Console, error) {
+	cs, ok := st.(store.ConsoleStore)
+	if !ok {
+		return nil, &CLIError{Code: "serve.host_store_invalid", Message: "host store does not implement the console tables; host.console needs Postgres", Exit: 1}
+	}
+	var auditTTL time.Duration
+	if v := cfg.Host.Retention.ConsoleAuditTTL; v != "" {
+		auditTTL, _ = time.ParseDuration(v)
+	}
+	app, ok := ui.Files()
+	if !ok && log != nil {
+		log.Warn("console: this build carries no console app; /console serves only the API (build with -tags embedui)")
+	}
+	var gh *console.GitHubSignIn
+	if cfg.Host.Console.GitHubOn() {
+		gh = &console.GitHubSignIn{ClientID: secrets.clientID, ClientSecret: secrets.clientSecret}
+		if appToken != nil {
+			gh.AppToken = appToken.Token
+		}
+	}
+	con, err := console.New(console.Options{Config: cfg.Host.Console, Store: cs, Key: secrets.key, Password: secrets.password, App: app, AuditRetention: auditTTL, GitHub: gh, Log: log})
+	if err != nil {
+		return nil, &CLIError{Code: "serve.host_invalid", Message: err.Error(), Exit: 2}
+	}
+	return con, nil
+}
+
+func consoleAddr(cfg config.HostConfig) string {
+	if a := strings.TrimSpace(cfg.Host.Addr); a != "" {
+		return a
+	}
+	return ":8080"
+}
+
+// listenConsole serves the admin console on addr until ctx ends. GET / redirects
+// to /console/.
+func listenConsole(ctx context.Context, addr string, h http.Handler, log *slog.Logger) error {
+	srv := &http.Server{
+		Addr:              addr,
+		Handler:           consoleRoot(h),
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	errc := make(chan error, 1)
+	go func() { errc <- srv.ListenAndServe() }()
+	if log != nil {
+		log.Info("console listening", "addr", addr)
+	}
+	select {
+	case <-ctx.Done():
+		shut, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(shut)
+		err := <-errc
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		return err
+	case err := <-errc:
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		return err
+	}
+}
+
+func consoleRoot(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/" {
+			http.Redirect(w, r, "/console/", http.StatusFound)
+			return
+		}
+		h.ServeHTTP(w, r)
+	})
+}

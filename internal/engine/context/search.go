@@ -10,18 +10,26 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/vanducng/miu-cr/internal/engine/gitcmd"
 )
 
 const (
-	grepMaxCount    = 100
-	readRangeMaxCap = 500
+	grepMaxCount     = 100
+	grepLineMaxBytes = 400
+	grepMaxBytes     = 48 << 10
+	grepSkippedNamed = 5
+	readRangeMaxCap  = 500
 )
+
+var grepSkippedSuffixes = []string{".map", ".min.js", ".min.mjs", ".min.css"}
 
 // Grep searches the reviewed revision for a fixed-string pattern via `git grep`.
 // An empty rev means the staged index (git grep --cached). Output is grouped by
-// file with "N|line" rows; results are bounded by grepMaxCount per file.
+// file with "N|line" rows; results are bounded by grepMaxCount per file, each
+// line is cut to grepLineMaxBytes around the match and the whole output to
+// grepMaxBytes. Source maps and minified files are skipped unless a path names one.
 func Grep(ctx context.Context, repoDir, rev, pattern string, runner *gitcmd.Runner, paths ...string) (string, error) {
 	if strings.TrimSpace(pattern) == "" {
 		return "", nil
@@ -29,11 +37,17 @@ func Grep(ctx context.Context, repoDir, rev, pattern string, runner *gitcmd.Runn
 	if runner == nil {
 		runner = gitcmd.New()
 	}
-	out, err := gitGrep(ctx, repoDir, rev, pattern, runner, cleanPathspecs(paths))
+	paths = cleanPathspecs(paths)
+	out, err := gitGrep(ctx, repoDir, rev, pattern, runner, grepPathspecs(paths))
 	if err != nil {
 		return "", err
 	}
-	return formatGrep(out), nil
+	formatted := formatGrep(out, pattern)
+	skipped, err := skippedGeneratedFiles(ctx, repoDir, rev, pattern, runner, paths)
+	if err != nil {
+		return "", err
+	}
+	return formatted + skippedLine(skipped), nil
 }
 
 // gitGrep runs `git grep -n -F --max-count <N>` against the reviewed revision
@@ -69,6 +83,75 @@ func cleanPathspecs(paths []string) []string {
 	return out
 }
 
+func grepPathspecs(paths []string) []string {
+	for _, p := range paths {
+		if generatedPath(p) {
+			return paths
+		}
+	}
+	for _, s := range grepSkippedSuffixes {
+		paths = append(paths, ":(exclude)*"+s)
+	}
+	return paths
+}
+
+func generatedPath(p string) bool {
+	for _, s := range grepSkippedSuffixes {
+		if strings.HasSuffix(p, s) {
+			return true
+		}
+	}
+	return false
+}
+
+func skippedLine(files []string) string {
+	if len(files) == 0 {
+		return ""
+	}
+	named := files
+	if len(named) > grepSkippedNamed {
+		named = named[:grepSkippedNamed]
+	}
+	list := strings.Join(named, ", ")
+	if more := len(files) - len(named); more > 0 {
+		list += fmt.Sprintf(" and %d more", more)
+	}
+	return fmt.Sprintf("[skipped %d matching generated files (*.map, *.min.*): %s. Name a file or glob to search them.]\n", len(files), list)
+}
+
+func skippedGeneratedFiles(ctx context.Context, repoDir, rev, pattern string, runner *gitcmd.Runner, paths []string) ([]string, error) {
+	for _, p := range paths {
+		if generatedPath(p) {
+			return nil, nil
+		}
+	}
+	specs := paths
+	if len(specs) == 0 {
+		for _, s := range grepSkippedSuffixes {
+			specs = append(specs, "*"+s)
+		}
+	}
+	args := []string{"--no-pager", "grep", "-l", "-z", "-F", "--no-color", "-e", pattern}
+	if rev == "" {
+		args = append(args, "--cached")
+	} else {
+		args = append(args, "--end-of-options", rev)
+	}
+	args = append(args, "--")
+	args = append(args, specs...)
+	out, err := runner.Output(ctx, repoDir, args...)
+	if err := grepErr(err, string(out)); err != nil {
+		return nil, err
+	}
+	var files []string
+	for _, ln := range strings.Split(string(out), "\x00") {
+		if ln = strings.TrimPrefix(ln, rev+":"); generatedPath(ln) {
+			files = append(files, ln)
+		}
+	}
+	return files, nil
+}
+
 // grepErr treats grep's exit-1 (no matches) as success.
 func grepErr(err error, out string) error {
 	if err == nil {
@@ -85,8 +168,8 @@ func grepErr(err error, out string) error {
 }
 
 // formatGrep regroups "rev:file:line:content" or "file:line:content" rows into
-// per-file blocks of "N|line".
-func formatGrep(raw string) string {
+// per-file blocks of "N|line", stopping with a marker once grepMaxBytes is used.
+func formatGrep(raw, pattern string) string {
 	lines := strings.Split(strings.TrimRight(raw, "\n"), "\n")
 	type match struct {
 		num     int
@@ -108,15 +191,57 @@ func formatGrep(raw string) string {
 		byFile[file] = append(byFile[file], match{num, content})
 	}
 	var sb strings.Builder
-	for _, file := range order {
+	for fi, file := range order {
 		ms := byFile[file]
 		sb.WriteString(fmt.Sprintf("File: %s\nMatch lines: %d\n", file, len(ms)))
-		for _, m := range ms {
-			sb.WriteString(fmt.Sprintf("%d|%s\n", m.num, m.content))
+		for mi, m := range ms {
+			row := fmt.Sprintf("%d|%s\n", m.num, grepSnippet(m.content, pattern))
+			if sb.Len()+len(row) > grepMaxBytes {
+				lines := len(ms) - mi
+				for _, rest := range order[fi+1:] {
+					lines += len(byFile[rest])
+				}
+				sb.WriteString(fmt.Sprintf("[grep output truncated at %d bytes: %d more matching lines in %d files not shown. Pass file to narrow the search.]\n", grepMaxBytes, lines, len(order)-fi))
+				return sb.String()
+			}
+			sb.WriteString(row)
 		}
 		sb.WriteString("\n")
 	}
 	return sb.String()
+}
+
+func grepSnippet(line, pattern string) string {
+	if len(line) <= grepLineMaxBytes {
+		return line
+	}
+	at := strings.Index(line, pattern)
+	if at < 0 {
+		at = 0
+	}
+	start := at - (grepLineMaxBytes-len(pattern))/2
+	if start < 0 {
+		start = 0
+	}
+	end := start + grepLineMaxBytes
+	if end > len(line) {
+		end = len(line)
+		start = max(0, end-grepLineMaxBytes)
+	}
+	for start > 0 && !utf8.RuneStart(line[start]) {
+		start--
+	}
+	for end < len(line) && !utf8.RuneStart(line[end]) {
+		end++
+	}
+	out := line[start:end]
+	if start > 0 {
+		out = "…" + out
+	}
+	if end < len(line) {
+		out += "…"
+	}
+	return out + fmt.Sprintf(" [line cut: %d bytes]", len(line))
 }
 
 // splitGrepLine parses "file:line:content"; a leading "rev:file:line:content"
