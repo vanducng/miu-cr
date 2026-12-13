@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/vanducng/miu-cr/internal/config"
 	"github.com/vanducng/miu-cr/internal/console"
+	"github.com/vanducng/miu-cr/internal/serve"
 	"github.com/vanducng/miu-cr/internal/store"
 )
 
@@ -74,8 +76,9 @@ func TestHostConsoleSecretsAreCheckedBeforeTheStoreOpens(t *testing.T) {
 			}
 			got, err := hostConsoleSecrets(cfg)
 			if tc.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
-					t.Fatalf("err = %v, want %s", err, tc.wantErr)
+				var ce *CLIError
+				if err == nil || !asCLIError(err, &ce) || ce.Code != "serve.console_secret_required" || ce.Exit != 2 || ce.Code == "serve.secret_required" || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("err = %v, want serve.console_secret_required exit 2 naming %s", err, tc.wantErr)
 				}
 				if strings.Contains(err.Error(), tc.key) && tc.key != "" || tc.password != "" && strings.Contains(err.Error(), tc.password) {
 					t.Fatal("the error carries a secret value")
@@ -108,6 +111,26 @@ type pruneOnlyStore struct {
 func (p *pruneOnlyStore) PruneConsole(_ context.Context, auditBefore, _ time.Time) error {
 	p.auditBefore = auditBefore
 	return nil
+}
+
+func TestConsoleRuntimeErrorIsNotInvalidHostConfig(t *testing.T) {
+	bind := errors.New("listen tcp 127.0.0.1:8080: bind: address already in use")
+	for _, err := range []error{bind, serve.ErrHostRunnerStopTimeout} {
+		got := consoleRuntimeError(err)
+		var ce *CLIError
+		if !asCLIError(got, &ce) || ce.Code != "serve.console_failed" || ce.Exit != 1 {
+			t.Fatalf("%v: %+v", err, got)
+		}
+		if ce.Code == "serve.host_invalid" || ce.Code == "serve.secret_required" || ce.Exit == 2 {
+			t.Fatalf("runtime failure collapsed into config or webhook secret: %+v", ce)
+		}
+		if !strings.Contains(ce.Message, err.Error()) {
+			t.Fatalf("message = %q, want %q", ce.Message, err.Error())
+		}
+	}
+	if consoleRuntimeError(nil) != nil {
+		t.Fatal("nil error")
+	}
 }
 
 func TestListenConsoleRedirectsRootAndServesTheAPI(t *testing.T) {

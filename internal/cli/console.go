@@ -34,13 +34,13 @@ func hostConsoleSecrets(cfg config.HostConfig) (*consoleSecrets, error) {
 	}
 	key, err := base64.StdEncoding.DecodeString(strings.TrimSpace(os.Getenv(config.ConsoleSessionKeyEnv)))
 	if err != nil || len(key) < 32 {
-		return nil, &CLIError{Code: "serve.secret_required", Message: config.ConsoleSessionKeyEnv + " must be the base64 of at least 32 random bytes when host.console is on", Exit: 2}
+		return nil, &CLIError{Code: "serve.console_secret_required", Message: config.ConsoleSessionKeyEnv + " must be the base64 of at least 32 random bytes when host.console is on", Exit: 2}
 	}
 	s := &consoleSecrets{key: key}
 	if c.PasswordOn() {
 		pw := strings.TrimSpace(os.Getenv(config.ConsolePasswordEnv))
 		if len(pw) < 16 {
-			return nil, &CLIError{Code: "serve.secret_required", Message: config.ConsolePasswordEnv + " must hold at least 16 characters when host.console.password is on", Exit: 2}
+			return nil, &CLIError{Code: "serve.console_secret_required", Message: config.ConsolePasswordEnv + " must hold at least 16 characters when host.console.password is on", Exit: 2}
 		}
 		s.password = []byte(pw)
 	}
@@ -48,7 +48,7 @@ func hostConsoleSecrets(cfg config.HostConfig) (*consoleSecrets, error) {
 		s.clientID = strings.TrimSpace(os.Getenv(config.ConsoleGithubClientIDEnv))
 		s.clientSecret = strings.TrimSpace(os.Getenv(config.ConsoleGithubClientSecretEnv))
 		if s.clientID == "" || s.clientSecret == "" {
-			return nil, &CLIError{Code: "serve.secret_required", Message: config.ConsoleGithubClientIDEnv + " and " + config.ConsoleGithubClientSecretEnv + " are required when host.console.github is on", Exit: 2}
+			return nil, &CLIError{Code: "serve.console_secret_required", Message: config.ConsoleGithubClientIDEnv + " and " + config.ConsoleGithubClientSecretEnv + " are required when host.console.github is on", Exit: 2}
 		}
 	}
 	return s, nil
@@ -81,6 +81,15 @@ func newHostConsole(cfg config.HostConfig, st any, secrets *consoleSecrets, appT
 		return nil, &CLIError{Code: "serve.host_invalid", Message: err.Error(), Exit: 2}
 	}
 	return con, nil
+}
+
+// consoleRuntimeError is a console listener or host-stop failure. It is not
+// invalid host config and not a missing webhook secret.
+func consoleRuntimeError(err error) error {
+	if err == nil {
+		return nil
+	}
+	return &CLIError{Code: "serve.console_failed", Message: config.RedactString(err.Error()), Exit: 1}
 }
 
 func consoleAddr(cfg config.HostConfig) string {

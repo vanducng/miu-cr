@@ -248,7 +248,7 @@ func serveCommand(opts *options) *cobra.Command {
 					return serve.RunHost(gctx, pool, runner)
 				})
 				if err := g.Wait(); err != nil {
-					return &CLIError{Code: "serve.host_invalid", Message: config.RedactString(err.Error()), Exit: 1}
+					return consoleRuntimeError(err)
 				}
 				return nil
 			}
