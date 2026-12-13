@@ -3,7 +3,10 @@ package cli
 import (
 	"context"
 	"encoding/base64"
+	"io"
 	"log/slog"
+	"net"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -105,6 +108,81 @@ type pruneOnlyStore struct {
 func (p *pruneOnlyStore) PruneConsole(_ context.Context, auditBefore, _ time.Time) error {
 	p.auditBefore = auditBefore
 	return nil
+}
+
+func TestListenConsoleRedirectsRootAndServesTheAPI(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := ln.Addr().String()
+	if err := ln.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if consoleAddr(config.HostConfig{}) != ":8080" {
+		t.Fatalf("default addr = %q", consoleAddr(config.HostConfig{}))
+	}
+	cfg := config.HostConfig{Host: config.HostRuntime{Addr: " " + addr + " "}}
+	if got := consoleAddr(cfg); got != addr {
+		t.Fatalf("consoleAddr = %q, want %q", got, addr)
+	}
+	on := true
+	con, err := console.New(console.Options{
+		Config: config.HostConsole{Enabled: &on, Environment: "local", PublicURL: "http://127.0.0.1"},
+		Store:  &pruneOnlyStore{},
+		Key:    []byte(strings.Repeat("k", 32)),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	errc := make(chan error, 1)
+	go func() {
+		errc <- listenConsole(ctx, consoleAddr(cfg), con.Handler(), slog.New(slog.DiscardHandler))
+	}()
+
+	client := &http.Client{Timeout: 2 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
+	base := "http://" + addr
+	var root *http.Response
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		root, err = client.Get(base + "/")
+		if err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal(err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	defer root.Body.Close()
+	if root.StatusCode != http.StatusFound || root.Header.Get("Location") != "/console/" {
+		t.Fatalf("GET / = %d location %q", root.StatusCode, root.Header.Get("Location"))
+	}
+	api, err := client.Get(base + "/console/api/sign-in-options")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer api.Body.Close()
+	body, err := io.ReadAll(api.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if api.StatusCode != http.StatusOK || !strings.Contains(string(body), `"environment":"local"`) {
+		t.Fatalf("sign-in options = %d %s", api.StatusCode, body)
+	}
+
+	cancel()
+	select {
+	case err := <-errc:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("listenConsole did not return after cancel")
+	}
 }
 
 func TestHostConsoleKeepsAuditRowsForTheConfiguredTTL(t *testing.T) {

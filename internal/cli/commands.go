@@ -163,10 +163,6 @@ func serveCommand(opts *options) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				consoleSecrets, err := hostConsoleSecrets(hostCfg)
-				if err != nil {
-					return err
-				}
 				pollSourceChanged := cmd.Flags().Changed("poll-source")
 				src, err := serveHostPollSource(hostCfg, pollSource, pollSourceChanged)
 				if err != nil {
@@ -178,6 +174,10 @@ func serveCommand(opts *options) *cobra.Command {
 						"repos":    len(hostCfg.Repos),
 						"accounts": len(hostCfg.Github.Accounts),
 					})
+				}
+				consoleSecrets, err := hostConsoleSecrets(hostCfg)
+				if err != nil {
+					return err
 				}
 				if hostStoreFactory == nil {
 					return &CLIError{Code: "serve.host_store_unwired", Message: "serve --host store is not wired", Exit: 1}
