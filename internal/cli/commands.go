@@ -230,7 +230,7 @@ func serveCommand(opts *options) *cobra.Command {
 					return &CLIError{Code: "serve.host_invalid", Message: config.RedactString(err.Error()), Hint: "check host config repos, accounts, and poll_source", Exit: 2}
 				}
 				if consoleSecrets == nil {
-					return serve.RunHost(cmd.Context(), pool, runner)
+					return hostRunnerRuntimeError(serve.RunHost(cmd.Context(), pool, runner))
 				}
 				con, err := newHostConsole(hostCfg, hostStore, consoleSecrets, snapshot.TokenSources[hostCfg.Github.DefaultAccount], log)
 				if err != nil {
@@ -242,13 +242,16 @@ func serveCommand(opts *options) *cobra.Command {
 					return nil
 				})
 				g.Go(func() error {
-					return listenConsole(gctx, consoleAddr(hostCfg), con.Handler(), log)
+					return consoleRuntimeError(listenConsole(gctx, consoleAddr(hostCfg), con.Handler(), log))
 				})
 				g.Go(func() error {
-					return serve.RunHost(gctx, pool, runner)
+					// Wrap before Wait. errgroup returns the first error with no
+					// source, so a RunHost store or poller error must not be
+					// labeled serve.console_failed.
+					return hostRunnerRuntimeError(serve.RunHost(gctx, pool, runner))
 				})
 				if err := g.Wait(); err != nil {
-					return consoleRuntimeError(err)
+					return err
 				}
 				return nil
 			}

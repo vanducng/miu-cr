@@ -83,13 +83,22 @@ func newHostConsole(cfg config.HostConfig, st any, secrets *consoleSecrets, appT
 	return con, nil
 }
 
-// consoleRuntimeError is a console listener or host-stop failure. It is not
-// invalid host config and not a missing webhook secret.
+// consoleRuntimeError is a console listener failure (bind, listenConsole).
+// It is not invalid host config, a missing console secret, or a host-runner failure.
 func consoleRuntimeError(err error) error {
 	if err == nil {
 		return nil
 	}
 	return &CLIError{Code: "serve.console_failed", Message: config.RedactString(err.Error()), Exit: 1}
+}
+
+// hostRunnerRuntimeError is a serve.RunHost failure: stop timeout, store, or
+// poller. It is not a console listener failure and not invalid host config.
+func hostRunnerRuntimeError(err error) error {
+	if err == nil {
+		return nil
+	}
+	return &CLIError{Code: "serve.host_failed", Message: config.RedactString(err.Error()), Exit: 1}
 }
 
 func consoleAddr(cfg config.HostConfig) string {

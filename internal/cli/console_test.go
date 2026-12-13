@@ -115,20 +115,42 @@ func (p *pruneOnlyStore) PruneConsole(_ context.Context, auditBefore, _ time.Tim
 
 func TestConsoleRuntimeErrorIsNotInvalidHostConfig(t *testing.T) {
 	bind := errors.New("listen tcp 127.0.0.1:8080: bind: address already in use")
-	for _, err := range []error{bind, serve.ErrHostRunnerStopTimeout} {
-		got := consoleRuntimeError(err)
+	got := consoleRuntimeError(bind)
+	var ce *CLIError
+	if !asCLIError(got, &ce) || ce.Code != "serve.console_failed" || ce.Exit != 1 {
+		t.Fatalf("%v: %+v", bind, got)
+	}
+	if ce.Code == "serve.host_invalid" || ce.Code == "serve.host_failed" || ce.Code == "serve.secret_required" || ce.Code == "serve.console_secret_required" {
+		t.Fatalf("listener failure collapsed: %+v", ce)
+	}
+	if !strings.Contains(ce.Message, bind.Error()) {
+		t.Fatalf("message = %q, want %q", ce.Message, bind.Error())
+	}
+	if consoleRuntimeError(nil) != nil {
+		t.Fatal("nil error")
+	}
+}
+
+func TestHostRunnerErrorIsNotConsoleFailed(t *testing.T) {
+	storeErr := errors.New("store: poller query failed")
+	for _, err := range []error{serve.ErrHostRunnerStopTimeout, storeErr} {
+		got := hostRunnerRuntimeError(err)
 		var ce *CLIError
-		if !asCLIError(got, &ce) || ce.Code != "serve.console_failed" || ce.Exit != 1 {
+		if !asCLIError(got, &ce) || ce.Exit != 1 {
 			t.Fatalf("%v: %+v", err, got)
 		}
-		if ce.Code == "serve.host_invalid" || ce.Code == "serve.secret_required" || ce.Exit == 2 {
-			t.Fatalf("runtime failure collapsed into config or webhook secret: %+v", ce)
+		switch ce.Code {
+		case "serve.host_failed":
+		case "serve.console_failed", "serve.host_invalid", "serve.secret_required", "serve.console_secret_required":
+			t.Fatalf("host-runner error pinned as %s", ce.Code)
+		default:
+			t.Fatalf("host-runner error code = %s, want serve.host_failed", ce.Code)
 		}
 		if !strings.Contains(ce.Message, err.Error()) {
 			t.Fatalf("message = %q, want %q", ce.Message, err.Error())
 		}
 	}
-	if consoleRuntimeError(nil) != nil {
+	if hostRunnerRuntimeError(nil) != nil {
 		t.Fatal("nil error")
 	}
 }
