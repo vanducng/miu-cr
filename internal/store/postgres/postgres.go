@@ -80,6 +80,7 @@ var postgresMigrations = []schemaMigration{
 	{Name: "0005_host_jobs_repo_status_idx", SQL: hostJobsRepoStatusIdxSQL},
 	{Name: "0006_provider_usage_cache", SQL: providerUsageCacheSQL},
 	{Name: "0007_oauth_credentials", SQL: oauthCredentialsSchemaSQL},
+	{Name: "0008_console", SQL: consoleSchemaSQL},
 }
 
 // hostJobsRepoStatusIdxSQL backs per-repo unfinished-job reconciliation; the

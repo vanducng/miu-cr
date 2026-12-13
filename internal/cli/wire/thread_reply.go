@@ -164,6 +164,7 @@ func (a replyJudgeAdapter) JudgeThreadReply(ctx stdctx.Context, in mgithub.Threa
 		CommitSHA:     in.CommitSHA,
 		CommitPatch:   in.CommitPatch,
 		LineInPatch:   in.LineInPatch,
+		FileInCommit:  in.FileInCommit,
 		ProviderRetry: a.retry,
 	})
 	if errors.Is(err, agent.ErrReplyVerdictParse) {

@@ -89,6 +89,7 @@ type HostRuntime struct {
 	WorkspaceStrategy string        `yaml:"workspace_strategy" json:"workspace_strategy,omitempty"`
 	Retention         HostRetention `yaml:"retention" json:"retention,omitempty"`
 	Review            HostReview    `yaml:"review" json:"review,omitempty"`
+	Console           HostConsole   `yaml:"console" json:"console,omitempty"`
 }
 
 type HostRetention struct {
@@ -99,6 +100,7 @@ type HostRetention struct {
 	MaxWorkspaces      int    `yaml:"max_workspaces" json:"max_workspaces,omitempty"`
 	MinFreeSpace       string `yaml:"min_free_space" json:"min_free_space,omitempty"`
 	DBTTL              string `yaml:"db_ttl" json:"db_ttl,omitempty"`
+	ConsoleAuditTTL    string `yaml:"console_audit_ttl" json:"console_audit_ttl,omitempty"`
 }
 
 type HostReview struct {
@@ -248,6 +250,9 @@ func ValidateHost(cfg HostConfig, path string) error {
 		return err
 	}
 	if err := validateRetention(path, cfg.Host.Retention); err != nil {
+		return err
+	}
+	if err := validateConsole(path, cfg); err != nil {
 		return err
 	}
 	if err := validatePoll(path, cfg.Host); err != nil {
@@ -738,6 +743,7 @@ func validateRetention(path string, r HostRetention) error {
 		"workspace_ttl":        r.WorkspaceTTL,
 		"closed_workspace_ttl": r.ClosedWorkspaceTTL,
 		"db_ttl":               r.DBTTL,
+		"console_audit_ttl":    r.ConsoleAuditTTL,
 	} {
 		if value == "" {
 			continue

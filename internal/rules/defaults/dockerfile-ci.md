@@ -30,11 +30,11 @@ Do not report when:
 
 ## Pinning and supply chain
 
-- A base image or action referenced by a moving tag (`:latest`, `@main`) is non-reproducible and can change under you; pin to a digest or a version tag — the failure mode is a silent supply-chain swap.
+- A base image, or a third-party action or reusable workflow, referenced by a moving tag (`:latest`, `@main`) is non-reproducible and can change under you; pin to a digest or a version tag - the failure mode is a silent supply-chain swap.
 - `curl ... | sh` in a build step runs unpinned remote code with no integrity check.
 
 Do not report when:
-- the action is pinned to a full commit SHA, or a digest/lock mechanism for the image is visible.
+- the action or reusable workflow is pinned to a full commit SHA, or a digest/lock mechanism for the image is visible.
 - the moving tag is in a dev-only or example file (compose.dev, docs snippet) the diff merely touched.
 
 ## Hardening

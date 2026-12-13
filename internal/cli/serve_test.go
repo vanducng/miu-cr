@@ -160,6 +160,54 @@ repos:
 	}
 }
 
+func TestServeHostDryRunConfigSkipsConsoleSecrets(t *testing.T) {
+	path := writeServeHostConfig(t, `version: 1
+store:
+  backend: postgres
+  dsn: postgres://user:secret@localhost:5432/db
+github:
+  default_account: pat
+  accounts:
+    pat:
+      mode: pat
+      auth_env: GITHUB_TOKEN
+host:
+  poll_source: pulls
+  console:
+    enabled: true
+    environment: staging
+    public_url: https://code-review.example.com
+    password: true
+    github: true
+repos:
+  - name: service-api
+    slug: example-org/service-api
+    git_url: https://github.com/example-org/service-api.git
+`)
+	t.Setenv("MIUCR_CONFIG", path)
+	t.Setenv("WEBHOOK_SECRET", "")
+	t.Setenv("GITHUB_TOKEN", "")
+	t.Setenv(config.ConsoleSessionKeyEnv, "")
+	t.Setenv(config.ConsolePasswordEnv, "")
+	t.Setenv(config.ConsoleGithubClientIDEnv, "")
+	t.Setenv(config.ConsoleGithubClientSecretEnv, "")
+
+	out, err := runServeOut(t, "--host", "--dry-run-config")
+	if err != nil {
+		t.Fatalf("dry-run config: %v\n%s", err, out)
+	}
+	if strings.Contains(out, "secret@") {
+		t.Fatalf("dsn secret leaked: %s", out)
+	}
+	var env Envelope
+	if err := json.Unmarshal([]byte(out), &env); err != nil {
+		t.Fatalf("decode envelope: %v\n%s", err, out)
+	}
+	if !env.OK || env.Kind != "serve.host_config" {
+		t.Fatalf("envelope = %+v", env)
+	}
+}
+
 func TestServeHostDryRunRejectsUnsupportedPollSourceOverride(t *testing.T) {
 	path := writeServeHostConfig(t, `version: 1
 store:

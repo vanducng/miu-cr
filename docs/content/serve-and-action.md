@@ -110,6 +110,25 @@ The GitHub token is never stored in it. A missing or corrupt file is treated as 
 
 `miucr serve --host` is the multi-repo form: one daemon watches several repositories, keeps state in Postgres, and runs each PR head as a separate review session. It targets a local server, VM, or small container. It polls with `poll_source: pulls`; the classic webhook path above stays available for webhook-only setups.
 
+### Admin console
+
+`host.console` serves a small admin UI on `host.addr` (default `:8080`) under `/console`. It is off unless `enabled: true`. It needs the Postgres store. `GET /` redirects to `/console/`. A build without `-tags embedui` serves the JSON API and says the app is missing; the pages are the React app in `web/console`.
+
+Sign-in is a non-prod password (`MIUCR_CONSOLE_PASSWORD`, at least 16 characters, refused when `environment` is `prod`) and, when `github: true`, GitHub (`MIUCR_GITHUB_OAUTH_CLIENT_ID` and `MIUCR_GITHUB_OAUTH_CLIENT_SECRET`). The session cookie is `__Host-miucr_console` (`miucr_console` on local http), signed with `MIUCR_CONSOLE_SESSION_KEY` (base64 of at least 32 random bytes). A missing console secret is `serve.console_secret_required` (exit 2). The console listener failing to bind is `serve.console_failed` (exit 1). A host-runner failure (stop timeout, store, or poller) is `serve.host_failed` (exit 1). Invalid host config stays `serve.host_invalid`. The database stores only the token's SHA-256. Roles are `admin`, `operator`, and `member`. A `console_users` row, keyed by GitHub user id, grants a role; org owners and team members can be mapped with `org`, `team`, `owners_role`, and `team_role`. The table starts empty.
+
+```yaml
+host:
+  addr: ":8080"
+  console:
+    enabled: true
+    environment: local          # local, staging, or prod
+    public_url: http://127.0.0.1:8080
+    password: true              # never in prod
+    github: false
+```
+
+`pnpm test` in `web/console` runs the page tests. `pnpm e2e` runs Playwright against a console that has the password sign-in on.
+
 ```sh
 MIUCR_CONFIG=/etc/miu/cr/host.yaml \
 MIUCR_STORE_BACKEND=postgres \

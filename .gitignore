@@ -19,6 +19,10 @@ oauth.json
 # Astro / Starlight docs site
 node_modules/
 docs/dist/
+
+# console app build (embedded only with -tags embedui)
+web/console/dist/
+internal/console/ui/dist/
 .astro/
 
 # misc
@@ -40,3 +44,6 @@ __pycache__/
 # CI stages the canonical root install.sh here at docs build time
 docs/public/install.sh
 docs/public/skill.md
+
+web/console/test-results/
+web/console/playwright-report/

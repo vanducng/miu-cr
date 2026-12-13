@@ -49,3 +49,27 @@ func TestBuildReplyJudgePromptStaysScoped(t *testing.T) {
 		t.Fatalf("untrusted markup was not escaped:\n%s", injected)
 	}
 }
+
+func TestBuildReplyJudgePromptSaysWhetherTheFindingFileIsInTheCommit(t *testing.T) {
+	prompt := BuildReplyJudgePrompt(ReplyJudgeRequest{Intent: "fix", Path: "dashboard.json", CommitSHA: "bbbbbbb", FileInCommit: false})
+	if !strings.Contains(prompt, "<file_in_commit>false</file_in_commit>") {
+		t.Fatalf("prompt = %s", prompt)
+	}
+	if !strings.Contains(replyJudgeSystemPrompt, "file_in_commit is false when the commit leaves the finding's file alone") {
+		t.Fatal("the system prompt must say how to read file_in_commit")
+	}
+}
+
+func TestReplyJudgePromptWeighsEvidenceOverTheFindingPremise(t *testing.T) {
+	for _, want := range []string{
+		"Evidence beats a general claim.",
+		"passing test, a run result, or measured rows for exactly the failure the finding predicts",
+		"Do not overrule that evidence by repeating the finding's premise.",
+		"ask for that one fact",
+		"Never only restate the finding.",
+	} {
+		if !strings.Contains(replyJudgeSystemPrompt, want) {
+			t.Errorf("system prompt misses %q", want)
+		}
+	}
+}

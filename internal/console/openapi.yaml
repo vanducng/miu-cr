@@ -1,0 +1,170 @@
+openapi: 3.1.0
+info:
+  title: Code review console API
+  version: 1.0.0
+  description: >-
+    The JSON API the console app reads, served by the api pods under /console/api.
+    A session is the __Host-miucr_console cookie (miucr_console over plain http on local).
+    Every POST must come from the console's own origin; a POST on a session must also
+    carry the session's form token in the X-CSRF-Token header.
+servers:
+  - url: /
+paths:
+  /console/api/sign-in-options:
+    get:
+      operationId: getSignInOptions
+      summary: How this server lets people sign in
+      security: []
+      responses:
+        "200":
+          description: The sign-in methods on this server
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SignInOptions"}
+  /console/api/sign-in/password:
+    post:
+      operationId: signInWithPassword
+      summary: Sign in with the non-prod password
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PasswordForm"}
+      responses:
+        "204":
+          description: Signed in; the response sets the session cookie
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "429": {$ref: "#/components/responses/Error"}
+        "500": {$ref: "#/components/responses/Error"}
+  /console/api/session:
+    get:
+      operationId: getSession
+      summary: Who is signed in
+      responses:
+        "200":
+          description: The current session
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Session"}
+        "401": {$ref: "#/components/responses/Error"}
+  /console/api/sign-out:
+    post:
+      operationId: signOut
+      summary: End the current session
+      parameters:
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "204":
+          description: Signed out; the response clears the session cookie
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "500": {$ref: "#/components/responses/Error"}
+  /console/api/overview:
+    get:
+      operationId: getOverview
+      summary: The overview numbers
+      responses:
+        "200":
+          description: The overview
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Overview"}
+        "401": {$ref: "#/components/responses/Error"}
+  /console/api/audit:
+    get:
+      operationId: listAudit
+      summary: The latest 200 admin actions, newest first
+      responses:
+        "200":
+          description: The audit log
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AuditPage"}
+        "401": {$ref: "#/components/responses/Error"}
+        "500": {$ref: "#/components/responses/Error"}
+security:
+  - session: []
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: __Host-miucr_console
+  parameters:
+    CSRF:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      description: The csrf value from GET /console/api/session
+      schema: {type: string}
+  responses:
+    Error:
+      description: A refusal or failure
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+  schemas:
+    Role:
+      type: string
+      enum: [admin, operator, member]
+    SignInOptions:
+      type: object
+      additionalProperties: false
+      required: [environment, password, github]
+      properties:
+        environment: {type: string, description: "local, staging or prod"}
+        password: {type: boolean, description: "Whether the password sign-in is on"}
+        github: {type: boolean, description: "Whether the GitHub sign-in is on; it starts with a page load of /console/sign-in/github"}
+    PasswordForm:
+      type: object
+      additionalProperties: false
+      required: [username, password]
+      properties:
+        username: {type: string}
+        password: {type: string, format: password}
+    Session:
+      type: object
+      additionalProperties: false
+      required: [login, role, method, csrf, expires_at]
+      properties:
+        login: {type: string}
+        role: {$ref: "#/components/schemas/Role"}
+        method: {type: string, enum: [github, password]}
+        csrf: {type: string, description: "Send as X-CSRF-Token on every POST"}
+        expires_at: {type: string, format: date-time}
+    Overview:
+      type: object
+      additionalProperties: false
+      required: [environment, running_since]
+      properties:
+        environment: {type: string}
+        running_since: {type: string, format: date-time, description: "When this api pod started"}
+    AuditEntry:
+      type: object
+      additionalProperties: false
+      required: [action, login, method, result, created_at]
+      properties:
+        action: {type: string, examples: [console.sign_in, console.sign_out]}
+        login: {type: string, description: "Empty for a refused anonymous attempt"}
+        method: {type: string}
+        result: {type: string, examples: [done, refused]}
+        created_at: {type: string, format: date-time}
+    AuditPage:
+      type: object
+      additionalProperties: false
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items: {$ref: "#/components/schemas/AuditEntry"}
+    Error:
+      type: object
+      additionalProperties: false
+      required: [error, message]
+      properties:
+        error: {type: string, description: "A stable code: signed_out, forbidden, csrf, cross_origin, refused, locked, bad_request, not_found, failed"}
+        message: {type: string, description: "A sentence a person can read"}

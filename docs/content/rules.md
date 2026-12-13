@@ -61,7 +61,7 @@ A repo rule whose stem a Trusted layer already defines is dropped with a warning
 The built-in baseline has two tiers:
 
 - Concern tier: correctness, security, reliability, performance, testing. All `alwaysApply`, from a general code-review checklist.
-- Stack tier: go, typescript, python, web-frontend, sql, dockerfile-ci, shell. Glob-scoped, so each attaches only when a changed file matches (`go` on `**/*.go`, `sql` on `**/*.sql`). They are broad and shallow. Put framework-specific context in user or repo rules. A user `go.md` replaces the built-in `go` rule.
+- Stack tier: go, typescript, python, php, php-laravel, web-frontend, sql, dockerfile-ci, shell. Glob-scoped, so each attaches only when a changed file matches (`go` on `**/*.go`, `sql` on `**/*.sql`, `php` and `php-laravel` on `**/*.php`). They are broad and shallow. Put framework-specific context in user or repo rules. A user `go.md` replaces the built-in `go` rule. `php-laravel` applies only when the diff shows Laravel.
 
 ## Trust model
 

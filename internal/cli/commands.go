@@ -175,6 +175,10 @@ func serveCommand(opts *options) *cobra.Command {
 						"accounts": len(hostCfg.Github.Accounts),
 					})
 				}
+				consoleSecrets, err := hostConsoleSecrets(hostCfg)
+				if err != nil {
+					return err
+				}
 				if hostStoreFactory == nil {
 					return &CLIError{Code: "serve.host_store_unwired", Message: "serve --host store is not wired", Exit: 1}
 				}
@@ -225,7 +229,31 @@ func serveCommand(opts *options) *cobra.Command {
 				if err != nil {
 					return &CLIError{Code: "serve.host_invalid", Message: config.RedactString(err.Error()), Hint: "check host config repos, accounts, and poll_source", Exit: 2}
 				}
-				return serve.RunHost(cmd.Context(), pool, runner)
+				if consoleSecrets == nil {
+					return hostRunnerRuntimeError(serve.RunHost(cmd.Context(), pool, runner))
+				}
+				con, err := newHostConsole(hostCfg, hostStore, consoleSecrets, snapshot.TokenSources[hostCfg.Github.DefaultAccount], log)
+				if err != nil {
+					return err
+				}
+				g, gctx := errgroup.WithContext(cmd.Context())
+				g.Go(func() error {
+					con.PruneEvery(gctx, time.Hour)
+					return nil
+				})
+				g.Go(func() error {
+					return consoleRuntimeError(listenConsole(gctx, consoleAddr(hostCfg), con.Handler(), log))
+				})
+				g.Go(func() error {
+					// Wrap before Wait. errgroup returns the first error with no
+					// source, so a RunHost store or poller error must not be
+					// labeled serve.console_failed.
+					return hostRunnerRuntimeError(serve.RunHost(gctx, pool, runner))
+				})
+				if err := g.Wait(); err != nil {
+					return err
+				}
+				return nil
 			}
 			secret := strings.TrimSpace(os.Getenv("WEBHOOK_SECRET"))
 			// Webhook is the default; --poll without a secret runs poll-only,

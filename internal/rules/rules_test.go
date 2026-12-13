@@ -119,7 +119,7 @@ func TestBuiltinStackRules(t *testing.T) {
 		byStem[r.Stem] = r
 	}
 
-	stackStems := []string{"go", "typescript", "python", "web-frontend", "sql", "dockerfile-ci", "shell"}
+	stackStems := []string{"go", "typescript", "python", "php", "php-laravel", "web-frontend", "sql", "dockerfile-ci", "shell"}
 	for _, stem := range stackStems {
 		r, ok := byStem[stem]
 		if !ok {
@@ -143,9 +143,9 @@ func TestBuiltinStackRules(t *testing.T) {
 		}
 	}
 
-	// Cap: 5 concern + 7 stack = 12, within ~8-12.
-	if len(rules) > 12 {
-		t.Errorf("embedded default count = %d, want <= 12 (cap)", len(rules))
+	// Cap: 5 concern + 9 stack = 14.
+	if len(rules) > 14 {
+		t.Errorf("embedded default count = %d, want <= 14 (cap)", len(rules))
 	}
 }
 
@@ -166,6 +166,8 @@ func TestStackRulesAutoAttachByGlob(t *testing.T) {
 		{".github/workflows/release.yaml", "dockerfile-ci"},
 		{"sub/.github/workflows/deploy.yml", "dockerfile-ci"},
 		{"scripts/build.sh", "shell"},
+		{"app/Http/Controllers/OrderController.php", "php"},
+		{"app/Http/Controllers/OrderController.php", "php-laravel"},
 	}
 	for _, c := range cases {
 		t.Run(c.path, func(t *testing.T) {
@@ -188,12 +190,12 @@ func TestStackRulesAutoAttachByGlob(t *testing.T) {
 
 func TestStackRulesTruncateBeforeConcernBaseline(t *testing.T) {
 	rules, _ := LoadRules("", "", false)
-	// A change touching every stack so all 12 rules select; the 5 concern rules
-	// (alwaysApply) must sort ahead of the 7 stack rules so truncation drops
+	// A change touching every stack so all 14 rules select; the 5 concern rules
+	// (alwaysApply) must sort ahead of the 9 stack rules so truncation drops
 	// stack first.
-	selected := SelectRules(rules, []string{"a.go", "b.ts", "c.py", "d.tsx", "e.sql", "Dockerfile", "f.sh"})
-	if len(selected) < 12 {
-		t.Fatalf("expected all 12 defaults selected, got %d: %v", len(selected), stems(selected))
+	selected := SelectRules(rules, []string{"a.go", "b.ts", "c.py", "d.tsx", "e.sql", "Dockerfile", "f.sh", "g.php"})
+	if len(selected) < 14 {
+		t.Fatalf("expected all 14 defaults selected, got %d: %v", len(selected), stems(selected))
 	}
 	for i := 1; i < len(selected); i++ {
 		// alwaysApply rules must never appear after a non-alwaysApply rule.

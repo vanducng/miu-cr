@@ -999,3 +999,100 @@ func TestApplyThreadReplyNotesFindingMissingFromLedger(t *testing.T) {
 		t.Fatalf("result=%+v replies=%v", res, client.replies)
 	}
 }
+
+type recordingJudge struct {
+	fakeJudge
+	inputs []ThreadReplyJudgeInput
+}
+
+func (j *recordingJudge) JudgeThreadReply(ctx stdctx.Context, in ThreadReplyJudgeInput) (ThreadReplyVerdict, error) {
+	j.inputs = append(j.inputs, in)
+	return j.fakeJudge.JudgeThreadReply(ctx, in)
+}
+
+func TestInspectFixCommitSendsAFixInAnotherFileToTheJudge(t *testing.T) {
+	sha := "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	client := &replyClient{
+		shas: []string{sha},
+		patches: map[string]string{
+			"a_notes.md": strings.Repeat("x", 8000),
+			"z_more.md":  "+more\n",
+			"rules.yaml": "@@ -19,2 +19,3 @@\n   labels:\n     environment: prod\n+    cluster: prod-01\n",
+		},
+	}
+	info := &PRInfo{Owner: "acme", Repo: "app", Number: 1}
+	check, explain, err := inspectFixCommit(stdctx.Background(), client, info, "bbbbbbb", "the label is added in rules.yaml", LedgerEntry{Path: "dashboard.json", Line: 34})
+	if err != nil || explain != "" || check.reason != "" {
+		t.Fatalf("check=%+v explain=%q err=%v", check, explain, err)
+	}
+	if check.fileChanged || check.lineInPatch {
+		t.Fatalf("the finding's file is not in the commit: %+v", check)
+	}
+	rules, notes := strings.Index(check.patch, "=== rules.yaml"), strings.Index(check.patch, "=== a_notes.md")
+	if rules < 0 || !strings.Contains(check.patch, "+    cluster: prod-01") || (notes >= 0 && notes < rules) {
+		t.Fatalf("the file the reply names must come first:\n%s", check.patch)
+	}
+	if len(check.patch) > fixPatchCap || !strings.HasSuffix(check.patch, "... other files omitted\n") {
+		t.Fatalf("patch len %d, cap %d", len(check.patch), fixPatchCap)
+	}
+	if verdict := deterministicFixVerdict(check, LedgerEntry{Path: "dashboard.json", Line: 34}); verdict.Accept || verdict.reason != replyFixUnchanged {
+		t.Fatalf("without a judge a fix outside the file stays rejected: %+v", verdict)
+	}
+}
+
+func TestAClippedFilePatchEndsOnAWholeLineWithAMarker(t *testing.T) {
+	lines := strings.Repeat("+ok line\n", 2000)
+	for _, patch := range []string{
+		renderOtherFilesPatch([]fixCommitFile{{Path: "big.go", Patch: lines}}, ""),
+		renderFixPatch(fixCommitFile{Path: "big.go", Patch: lines}, nil, ""),
+	} {
+		if len(patch) > fixPatchCap || !strings.HasSuffix(patch, "+ok line\n... clipped\n") {
+			t.Fatalf("len %d, tail %q", len(patch), patch[len(patch)-40:])
+		}
+	}
+	var b strings.Builder
+	writeFilePatch(&b, fixCommitFile{Path: "big.go", Patch: lines}, len("=== big.go (modified) ===\n")+len("... clipped\n"))
+	if b.Len() != 0 {
+		t.Fatalf("a file with no room for a line must be left out, got %q", b.String())
+	}
+}
+
+func TestInspectFixCommitRejectsAnEmptyCommit(t *testing.T) {
+	sha := "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	client := &replyClient{shas: []string{sha}, patches: map[string]string{}}
+	check, _, err := inspectFixCommit(stdctx.Background(), client, &PRInfo{Owner: "acme", Repo: "app", Number: 1}, "bbbbbbb", "", LedgerEntry{Path: "a.go", Line: 5})
+	if err != nil || check.reason != replyFixUnchanged {
+		t.Fatalf("check=%+v err=%v", check, err)
+	}
+}
+
+func TestApplyThreadReplyJudgesAFixInAnotherFile(t *testing.T) {
+	info, _, _, client := replyFixture(t, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+	client.patches = map[string]string{"b.go": "@@ -1,2 +1,3 @@\n+guard()\n"}
+	judge := &recordingJudge{fakeJudge: fakeJudge{accept: true}}
+	res, err := ApplyThreadReply(stdctx.Background(), client, info, ThreadReplyRequest{
+		CommentID: 11, Body: "Fixed in bbbbbbb: the bound is checked in b.go now", UserLogin: "dev", InReplyTo: 10, Kind: "review_comment",
+	}, judge, config.ApprovalPolicy{}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(judge.inputs) != 1 || judge.inputs[0].FileInCommit || !strings.Contains(judge.inputs[0].CommitPatch, "+guard()") {
+		t.Fatalf("judge inputs = %+v", judge.inputs)
+	}
+	if res.Accepted != 1 {
+		t.Fatalf("accepted: %+v", res)
+	}
+}
+
+func TestApplyThreadReplyTellsTheJudgeTheFindingFileIsInTheCommit(t *testing.T) {
+	info, _, _, client := replyFixture(t, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+	judge := &recordingJudge{fakeJudge: fakeJudge{accept: true}}
+	if _, err := ApplyThreadReply(stdctx.Background(), client, info, ThreadReplyRequest{
+		CommentID: 11, Body: "Fixed in bbbbbbb: bound checked", UserLogin: "dev", InReplyTo: 10, Kind: "review_comment",
+	}, judge, config.ApprovalPolicy{}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if len(judge.inputs) != 1 || !judge.inputs[0].FileInCommit || !judge.inputs[0].LineInPatch {
+		t.Fatalf("judge inputs = %+v", judge.inputs)
+	}
+}

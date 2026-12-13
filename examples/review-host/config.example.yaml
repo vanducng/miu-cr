@@ -112,7 +112,7 @@ agent:
 
 host:
   enabled: true
-  addr: ":8080"
+  addr: ":8080"                  # console listener when host.console.enabled is true
   workers: 4
   webhook: false
   poll: true
