@@ -34,7 +34,8 @@ func classifyStatus(status int, msg, loginHint, authCode string) *clierr.CLIErro
 			Hint:    loginHint,
 			Exit:    1,
 		}
-	case status == 400 && requestTooLargeMsg(msg):
+	// 413 is a gateway rejecting the body. Its page does not carry the provider phrase, and the same body fails again.
+	case status == 413 || (status == 400 && requestTooLargeMsg(msg)):
 		return &clierr.CLIError{
 			Code:    codeRequestTooLarge,
 			Message: config.RedactString(msg),

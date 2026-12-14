@@ -34,6 +34,20 @@ func TestShouldPostReviewErrorSummary(t *testing.T) {
 	}
 }
 
+func TestReviewErrorNoticeRequestTooLarge(t *testing.T) {
+	notice := reviewErrorNotice(&cli.CLIError{
+		Code:    "provider.request_too_large",
+		Message: "prompt is too long",
+		Hint:    "the request to the model was over the provider's size limit",
+	})
+	if notice.Level != "warning" || notice.Title != "Model request too large" {
+		t.Fatalf("an oversized request must not render as an internal error: %+v", notice)
+	}
+	if notice.Code != "provider.request_too_large" {
+		t.Fatalf("code=%q", notice.Code)
+	}
+}
+
 func TestReviewErrorNoticeGitHubUnavailable(t *testing.T) {
 	notice := reviewErrorNotice(&cli.CLIError{
 		Code:    "github.unavailable",
@@ -57,6 +71,7 @@ func TestReviewErrorIsOperational(t *testing.T) {
 	}{
 		{"provider unavailable", "agent.unavailable", false, true},
 		{"rate limited", "provider.rate_limited", false, true},
+		{"request too large", "provider.request_too_large", false, true},
 		{"quota", "quota.exceeded", false, true},
 		{"timeout", "review.timeout", false, true},
 		{"github unavailable", "github.unavailable", false, true},
@@ -83,6 +98,7 @@ func TestReviewErrorTitle(t *testing.T) {
 		{"agent.auth_failed", "Provider authentication issue"},
 		{"agent.unavailable", "Provider unavailable"},
 		{"provider.rate_limited", "Provider rate limit"},
+		{"provider.request_too_large", "Model request too large"},
 		{"quota.exceeded", "Provider quota reached"},
 		{"review.timeout", "Review timed out"},
 		{"review.stalled", "Review stalled"},

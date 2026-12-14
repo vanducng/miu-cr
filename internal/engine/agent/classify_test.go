@@ -171,6 +171,18 @@ func TestClassifyStatusNamesAContextWindowRefusal(t *testing.T) {
 			t.Fatalf("%q: %+v", msg, got)
 		}
 	}
+	for _, msg := range []string{
+		"Request Entity Too Large",
+		`{"error":{"code":"string_above_max_length"}}`,
+	} {
+		got := classifyStatus(413, msg, hintLoginOpenAI, codeAuthExpired)
+		if got == nil || got.Code != codeRequestTooLarge || got.Retry {
+			t.Fatalf("413 %q: %+v", msg, got)
+		}
+	}
+	if got := classifyStatus(413, "payload too large", hintLoginAnthropic, codeAuthFailed); got == nil || got.Code != codeRequestTooLarge || got.Retry {
+		t.Fatalf("a gateway 413 must be terminal: %+v", got)
+	}
 }
 
 func TestClassifyOpenAIErr(t *testing.T) {
