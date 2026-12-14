@@ -290,13 +290,15 @@ func ApplyThreadReply(ctx stdctx.Context, client Client, info *PRInfo, req Threa
 		return ThreadReplyResult{Action: "replied", Reason: "not_our_thread"}, nil
 	}
 
+	perTarget := parsedForTargets(req.Body, parsed, targets, ledger)
 	decisions := make([]replyDecision, 0, len(targets))
 	for _, target := range targets {
+		targetParsed := perTarget[len(decisions)]
 		if !ledgerBlocksApproval(ledger[target.Index].Status) {
-			decisions = append(decisions, replyDecision{target: target, skip: true, verdict: ThreadReplyVerdict{Accept: true, Explanation: "already handled", reason: replyAlready}})
+			decisions = append(decisions, replyDecision{target: target, parsed: targetParsed, skip: true, verdict: ThreadReplyVerdict{Accept: true, Explanation: "already handled", reason: replyAlready}})
 			continue
 		}
-		verdict, fullSHA, err := decideReply(ctx, client, info, parsed, target, judge)
+		verdict, fullSHA, err := decideReply(ctx, client, info, targetParsed, target, judge)
 		if err != nil {
 			if errors.Is(err, ErrUnparseableVerdict) {
 				body := botMarker + "\n" + replyToMarker(req.CommentID) + "\n\nThis reply could not be judged. Reply again with a clearer reason.\n"
@@ -311,7 +313,7 @@ func ApplyThreadReply(ctx stdctx.Context, client Client, info *PRInfo, req Threa
 			}
 			return ThreadReplyResult{Reason: "judge_failed"}, err
 		}
-		decisions = append(decisions, replyDecision{target: target, verdict: verdict, fullSHA: fullSHA})
+		decisions = append(decisions, replyDecision{target: target, parsed: targetParsed, verdict: verdict, fullSHA: fullSHA})
 	}
 
 	var result ThreadReplyResult
@@ -352,7 +354,7 @@ func ApplyThreadReply(ctx stdctx.Context, client Client, info *PRInfo, req Threa
 				continue
 			}
 			accepted++
-			applyAcceptedVerdict(&next[d.target.Index], parsed, d.fullSHA, d.verdict.Explanation, now)
+			applyAcceptedVerdict(&next[d.target.Index], decisionParsed(d, parsed), d.fullSHA, d.verdict.Explanation, now)
 		}
 		if accepted == 0 && rejected == 0 {
 			replyBody := renderThreadReply(info, req.CommentID, parsed, decisions)
@@ -446,6 +448,79 @@ func (r ThreadReplyRequest) aroundWrite(fn func() error) error {
 	return r.AroundWrite(fn)
 }
 
+// parsedForTargets gives each finding the answer written for it: the part that names only that finding, else the part whose first line names it first, else the part that names it, else the comment's opening answer.
+func parsedForTargets(body string, whole ParsedReply, targets []replyTarget, ledger []LedgerEntry) []ParsedReply {
+	out := make([]ParsedReply, len(targets))
+	for i := range out {
+		out[i] = whole
+	}
+	if whole.Intent == "" || len(targets) == 0 {
+		return out
+	}
+	var parts []string
+	for _, line := range strings.Split(body, "\n") {
+		if len(parts) == 0 || ParseThreadReply(line).Intent != "" {
+			parts = append(parts, line)
+			continue
+		}
+		parts[len(parts)-1] += "\n" + line
+	}
+	if len(parts) < 2 {
+		return out
+	}
+	shortLabels := map[string]int{}
+	for _, e := range ledger {
+		shortLabels[shortReplyLabel(e)]++
+	}
+	unique := func(e LedgerEntry) bool { return shortLabels[shortReplyLabel(e)] == 1 }
+	names := func(text string, e LedgerEntry) bool { return replyNamesFinding(text, e, unique(e)) }
+	nameEnd := func(line string, e LedgerEntry) int {
+		if !names(line, e) {
+			return -1
+		}
+		return sort.Search(len(line), func(k int) bool { return names(line[:k], e) })
+	}
+	for i, target := range targets {
+		var named, alone, leading *ParsedReply
+		for _, part := range parts {
+			own := ParseThreadReply(part)
+			if own.Intent == "" || !names(part, target.Entry) {
+				continue
+			}
+			if named == nil {
+				named = &own
+			}
+			namesAnother := false
+			for j, other := range targets {
+				if j != i && names(part, other.Entry) {
+					namesAnother = true
+					break
+				}
+			}
+			if !namesAnother && alone == nil {
+				alone = &own
+			}
+			line, _, _ := strings.Cut(part, "\n")
+			first := nameEnd(line, target.Entry)
+			for j, other := range targets {
+				if end := nameEnd(line, other.Entry); j != i && end >= 0 && end <= first {
+					first = -1
+				}
+			}
+			if first >= 0 && leading == nil {
+				leading = &own
+			}
+		}
+		for _, pick := range []*ParsedReply{alone, leading, named} {
+			if pick != nil {
+				out[i] = *pick
+				break
+			}
+		}
+	}
+	return out
+}
+
 func remapDecisions(decisions []replyDecision, ledger []LedgerEntry) []replyDecision {
 	byFP := make(map[string]int, len(ledger))
 	for i, e := range ledger {
@@ -473,6 +548,7 @@ func remapDecisions(decisions []replyDecision, ledger []LedgerEntry) []replyDeci
 
 type replyDecision struct {
 	target  replyTarget
+	parsed  ParsedReply
 	verdict ThreadReplyVerdict
 	fullSHA string
 	skip    bool
@@ -803,12 +879,20 @@ func renderThreadReply(info *PRInfo, commentID int64, parsed ParsedReply, decisi
 	b.WriteString(botMarker + "\n")
 	b.WriteString(replyToMarker(commentID) + "\n\n")
 	for _, d := range decisions {
-		fmt.Fprintf(&b, "%s\n", replyLine(info, parsed, d))
+		fmt.Fprintf(&b, "%s\n", replyLine(info, d, parsed))
 	}
 	return strings.TrimRight(b.String(), "\n") + "\n"
 }
 
-func replyLine(info *PRInfo, parsed ParsedReply, d replyDecision) string {
+func decisionParsed(d replyDecision, fallback ParsedReply) ParsedReply {
+	if d.parsed.Intent == "" {
+		return fallback
+	}
+	return d.parsed
+}
+
+func replyLine(info *PRInfo, d replyDecision, fallback ParsedReply) string {
+	parsed := decisionParsed(d, fallback)
 	file := replyFileLink(info, d.target.Entry.Path, d.target.Entry.Line)
 	sha := replySHA(info, d, parsed)
 	switch {
@@ -1171,9 +1255,20 @@ func selectIssueReplyTargets(body string, reviewComments []*gh.PullRequestCommen
 	for _, fp := range fpsInBodies(bodies) {
 		known[fp] = true
 	}
-	var posted, named, blocking []replyTarget
+	shortLabels := map[string]int{}
+	for _, e := range ledger {
+		shortLabels[shortReplyLabel(e)]++
+	}
+	var posted, named, blocking, namedHandled []replyTarget
+	ambiguous := false
 	for i, e := range ledger {
+		unique := shortLabels[shortReplyLabel(e)] == 1
+		namesIt := replyNamesFinding(body, e, unique)
+		ambiguous = ambiguous || !namesIt && replyNamesFinding(body, e, true)
 		if !ledgerBlocksApproval(e.Status) {
+			if namesIt {
+				namedHandled = append(namedHandled, replyTarget{Index: i, Entry: e})
+			}
 			continue
 		}
 		target := replyTarget{Index: i, Entry: e, Body: findingBody(bodies, e.FP)}
@@ -1181,12 +1276,18 @@ func selectIssueReplyTargets(body string, reviewComments []*gh.PullRequestCommen
 		if len(known) == 0 || known[e.FP] {
 			posted = append(posted, target)
 		}
-		if replyNamesTarget(body, e.FP, e.Path, e.Line) {
+		if namesIt {
 			named = append(named, target)
 		}
 	}
 	if len(named) > 0 {
 		return named, false
+	}
+	if len(namedHandled) > 0 {
+		return namedHandled, false
+	}
+	if ambiguous && len(blocking) > 0 {
+		return nil, true
 	}
 	if len(posted) == 1 {
 		return posted, false
@@ -1205,6 +1306,29 @@ func selectIssueReplyTargets(body string, reviewComments []*gh.PullRequestCommen
 		return handled, false
 	}
 	return nil, true
+}
+
+// minTitleMatch keeps a short title such as "typo" from matching any reply.
+const minTitleMatch = 12
+
+// replyNamesFinding reports whether body names this finding by fingerprint, path:line, a unique notice label, or a title of at least minTitleMatch runes.
+func replyNamesFinding(body string, e LedgerEntry, shortUnique bool) bool {
+	if replyNamesTarget(body, e.FP, "", 0) {
+		return true
+	}
+	nested := strings.Contains(e.Path, "/")
+	if (nested || shortUnique) && replyNamesTarget(body, "", e.Path, e.Line) {
+		return true
+	}
+	if nested && shortUnique && e.Line > 0 && replyNamesTarget(body, "", pathBase(e.Path), e.Line) {
+		return true
+	}
+	title := strings.ToLower(strings.TrimSpace(e.Title))
+	return len([]rune(title)) >= minTitleMatch && strings.Contains(strings.ToLower(body), title)
+}
+
+func shortReplyLabel(e LedgerEntry) string {
+	return strings.ToLower(fmt.Sprintf("%s:%d", pathBase(e.Path), e.Line))
 }
 
 func replyNamesTarget(body, fp, path string, line int) bool {

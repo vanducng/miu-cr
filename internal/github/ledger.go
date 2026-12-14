@@ -620,11 +620,12 @@ func ledgerLocation(info *PRInfo, e LedgerEntry, inlineURLs map[string]string) s
 // mdPathLabel neutralizes an untrusted file path for a code-span / link-label
 // table cell: collapse ALL whitespace (so a smuggled newline can't terminate the
 // GFM table row and escape the cell), neutralize the code-span/link breakout
-// chars (backtick, brackets), and escape a pipe (the table-cell delimiter). The
-// blobURL link TARGET is separately url.PathEscape'd per segment in blobURL.
+// chars (backtick, brackets), escape a pipe (the table-cell delimiter), and break
+// HTML comment openers and closers so a file name cannot carry a hidden marker.
+// The blobURL link TARGET is separately url.PathEscape'd per segment in blobURL.
 func mdPathLabel(p string) string {
 	p = strings.Join(strings.Fields(p), " ")
-	return strings.NewReplacer("`", "'", "[", "(", "]", ")", "|", "\\|").Replace(p)
+	return strings.NewReplacer("`", "'", "[", "(", "]", ")", "|", "\\|", "<!--", "<! --", "-->", "-- >").Replace(p)
 }
 
 // shaLink renders a 7-char commit SHA linked to its commit page; "—" for an

@@ -511,6 +511,9 @@ func parseCodexSSE(r io.Reader) (*codexResp, error) {
 			continue // skip non-JSON keep-alives / partial frames
 		}
 		if ev.Error != nil {
+			if ce := codexContextWindowError("", "", ev.Error.Message); ce != nil {
+				return nil, ce
+			}
 			return nil, fmt.Errorf("agent: codex stream error: %s", ev.Error.Message)
 		}
 		switch ev.Type {
@@ -521,6 +524,9 @@ func parseCodexSSE(r io.Reader) (*codexResp, error) {
 		case "response.completed", "response.incomplete":
 			if ev.Response != nil {
 				if ev.Response.Error != nil {
+					if ce := codexContextWindowError(ev.Response.Error.Type, ev.Response.Error.Code, ev.Response.Error.Message); ce != nil {
+						return nil, ce
+					}
 					return nil, fmt.Errorf("agent: codex response error: %s", ev.Response.Error.Message)
 				}
 				if len(ev.Response.Output) == 0 {
@@ -534,6 +540,9 @@ func parseCodexSSE(r io.Reader) (*codexResp, error) {
 			var errType, errCode string
 			if ev.Response != nil && ev.Response.Error != nil {
 				errType, errCode = ev.Response.Error.Type, ev.Response.Error.Code
+				if ce := codexContextWindowError(errType, errCode, ev.Response.Error.Message); ce != nil {
+					return nil, ce
+				}
 				msg = config.RedactString(fmt.Sprintf("codex response failed: %s", ev.Response.Error.Message))
 			}
 			// The Responses API emits response.failed for PERMANENT errors too

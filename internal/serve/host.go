@@ -17,6 +17,7 @@ import (
 
 	"github.com/google/go-github/v84/github"
 
+	"github.com/vanducng/miu-cr/internal/cli/clierr"
 	"github.com/vanducng/miu-cr/internal/config"
 	mgithub "github.com/vanducng/miu-cr/internal/github"
 	"github.com/vanducng/miu-cr/internal/store"
@@ -31,6 +32,10 @@ const quietHeadDebounce = 2 * time.Minute
 const hostJobHeartbeatInterval = 30 * time.Second
 const hostFailedRetryBase = 5 * time.Minute
 const hostFailedRetryCap = time.Hour
+
+// hostNoRetryAt is past any retry window: the store requeues a failed job once available_at has passed, and an over-size request fails the same way every time.
+var hostNoRetryAt = time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)
+
 const defaultThreadResolutionSyncInterval = 5 * time.Minute
 
 // Shared by the sync worker and RunHost drain so shutdown waits out an in-flight approval retry.
@@ -1297,6 +1302,9 @@ func (h *HostRunner) claimReady(ctx stdctx.Context, snap hostRunnerSnapshot, rep
 				availableAt := now
 				if status == "failed" {
 					availableAt = now.Add(hostFailedRetryDelay(attempts))
+					if !hostReviewRetries(runErr) {
+						availableAt = hostNoRetryAt
+					}
 				}
 				h.log.Info("review lifecycle", "phase", "completed", "ref", ref, "session_id", claim.Job.SessionID, "job_id", jobID, "attempt_id", attemptID, "attempt", attempts, "head_sha", ShortSHA(claim.Job.HeadSHA), "status", status, "duration_ms", now.Sub(jobStart).Milliseconds(), "err", msg)
 				if err := h.store.CompleteHostJob(cctx, store.HostJobCompleteInput{JobID: jobID, AttemptID: attemptID, Status: status, Error: msg, Now: now, AvailableAt: availableAt}); err != nil {
@@ -1386,6 +1394,12 @@ func hostJobLeaseDuration(timeout time.Duration) time.Duration {
 		return timeout + time.Minute
 	}
 	return defaultHostJobLeaseDuration
+}
+
+// hostReviewRetries reports whether a failed review should be tried again. A request over the model window will not shrink on its own.
+func hostReviewRetries(err error) bool {
+	var ce *clierr.CLIError
+	return !errors.As(err, &ce) || ce.Code != "provider.request_too_large"
 }
 
 func hostFailedRetryDelay(attempts int) time.Duration {

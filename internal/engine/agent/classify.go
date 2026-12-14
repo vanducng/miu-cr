@@ -11,12 +11,13 @@ import (
 // branches on the code regardless of provider. ctx timeout/cancel are typed at
 // the review layer (the timeout owner), not here.
 const (
-	codeAuthExpired    = "agent.auth_expired"
-	codeAuthFailed     = "agent.auth_failed"
-	codeRateLimited    = "provider.rate_limited"
-	codeUnavailable    = "agent.unavailable"
-	hintLoginAnthropic = "run `miucr login --provider anthropic` (or set a valid --api-key/ANTHROPIC_API_KEY)"
-	hintLoginOpenAI    = "run `miucr login --provider openai`"
+	codeAuthExpired     = "agent.auth_expired"
+	codeAuthFailed      = "agent.auth_failed"
+	codeRateLimited     = "provider.rate_limited"
+	codeUnavailable     = "agent.unavailable"
+	codeRequestTooLarge = "provider.request_too_large"
+	hintLoginAnthropic  = "run `miucr login --provider anthropic` (or set a valid --api-key/ANTHROPIC_API_KEY)"
+	hintLoginOpenAI     = "run `miucr login --provider openai`"
 )
 
 // classifyStatus maps a proven HTTP status from a backend into the stable typed
@@ -31,6 +32,13 @@ func classifyStatus(status int, msg, loginHint, authCode string) *clierr.CLIErro
 			Code:    authCode,
 			Message: config.RedactString(msg),
 			Hint:    loginHint,
+			Exit:    1,
+		}
+	case status == 400 && requestTooLargeMsg(msg):
+		return &clierr.CLIError{
+			Code:    codeRequestTooLarge,
+			Message: config.RedactString(msg),
+			Hint:    "the request to the model was over the provider's size limit; a tool result or the review context was too large",
 			Exit:    1,
 		}
 	case status == 400 && (modelCatalogNotReadyMsg(msg) || providerRunFailedMsg(msg)):
@@ -81,6 +89,22 @@ func providerRunFailed(err error) bool {
 		return false
 	}
 	return providerRunFailedMsg(err.Error())
+}
+
+func requestTooLargeMsg(msg string) bool {
+	s := strings.ToLower(msg)
+	for _, phrase := range []string{
+		"string_above_max_length",
+		"context_length_exceeded",
+		"prompt is too long",
+		"exceeds the context window",
+		"maximum context length",
+	} {
+		if strings.Contains(s, phrase) {
+			return true
+		}
+	}
+	return false
 }
 
 func providerRunFailedMsg(msg string) bool {

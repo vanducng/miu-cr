@@ -91,6 +91,20 @@ func codexRetryStatus(status int) bool {
 	return status == http.StatusTooManyRequests || (status >= 500 && status <= 599)
 }
 
+// codexContextWindowError types a context-window refusal. The same input fails the same way, so it is terminal.
+func codexContextWindowError(errType, code, msg string) *clierr.CLIError {
+	class := strings.ToLower(errType + " " + code)
+	if !strings.Contains(class, "context_length") && !requestTooLargeMsg(msg) {
+		return nil
+	}
+	return &clierr.CLIError{
+		Code:    codeRequestTooLarge,
+		Message: config.RedactString(msg),
+		Hint:    "the review context was over the model's context window; a retry fails the same way",
+		Exit:    1,
+	}
+}
+
 // codexFailurePermanent reports whether a response.failed SSE error is permanent
 // (retrying is futile) based on the Responses API error type/code. Invalid
 // requests and content-policy/filter rejections fail identically on every retry;

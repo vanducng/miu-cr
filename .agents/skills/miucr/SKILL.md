@@ -109,6 +109,9 @@ do not run this beside `miucr serve --poll` on the same PR.
    - `Fixed in <sha>: <what changed>`
    - `Deferred: <reason and where it is tracked>`
    - `Not applicable: <why>`
+   A finding with no thread is answered in a pull request comment that names it by
+   its title or `file:line`. One comment can answer several findings when each
+   answer starts with its own keyword.
 4. Repeat on each new head until checks are green and no open findings remain.
    Report merge-ready. Merge only if the user explicitly said to.
 

@@ -618,4 +618,27 @@ func TestCodexAgentResponseFailedRetryPath(t *testing.T) {
 			t.Fatalf("calls = %d, want 1 (permanent response.failed must not retry)", calls)
 		}
 	})
+
+	t.Run("context window is a typed terminal error", func(t *testing.T) {
+		shrinkCodexBackoff(t)
+		var calls int
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			calls++
+			io.WriteString(w, codexFailedSSE("invalid_request_error", "context_length_exceeded", "prompt is too long"))
+		}))
+		defer srv.Close()
+
+		a := newTestCodexAgent(t, srv)
+		_, err := a.Review(stdctx.Background(), Context{Text: "diff"})
+		if err == nil {
+			t.Fatal("expected terminal error")
+		}
+		if calls != 1 {
+			t.Fatalf("calls = %d, want 1", calls)
+		}
+		var ce *clierr.CLIError
+		if !errors.As(err, &ce) || ce.Code != codeRequestTooLarge || ce.Retry {
+			t.Fatalf("got %v", err)
+		}
+	})
 }

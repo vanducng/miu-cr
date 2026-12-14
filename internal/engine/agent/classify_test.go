@@ -160,6 +160,19 @@ func TestClassifyAnthropicErr(t *testing.T) {
 	}
 }
 
+func TestClassifyStatusNamesAContextWindowRefusal(t *testing.T) {
+	for _, msg := range []string{
+		"prompt is too long: 200000 tokens > 200000 maximum",
+		"maximum context length exceeded",
+		"error code: context_length_exceeded",
+	} {
+		got := classifyStatus(400, msg, hintLoginAnthropic, codeAuthFailed)
+		if got == nil || got.Code != codeRequestTooLarge || got.Retry {
+			t.Fatalf("%q: %+v", msg, got)
+		}
+	}
+}
+
 func TestClassifyOpenAIErr(t *testing.T) {
 	req, resp := fakeReqResp(500)
 	apiErr := &openai.Error{StatusCode: 500, Request: req, Response: resp}

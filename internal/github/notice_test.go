@@ -33,8 +33,11 @@ func TestRenderResponseNoticeMentionsAuthor(t *testing.T) {
 		t.Fatalf("notice label should be the file name:\n%s", nested)
 	}
 	many := RenderResponseNotice("dev", []NoticeItem{{Path: "a.go", Line: 1}, {Path: "b.go", Line: 2}})
-	if !strings.Contains(many, "2 findings need an answer") {
+	if !strings.Contains(many, "2 findings need an answer") || !strings.Contains(many, "has no thread") {
 		t.Fatalf("plural notice = %s", many)
+	}
+	if strings.Contains(body, "has no thread") {
+		t.Fatal("a linked finding already has a thread")
 	}
 }
 
