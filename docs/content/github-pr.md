@@ -97,6 +97,7 @@ If the review fails before findings exist, `--post` still updates the summary:
 | Failure | Alert |
 |---------|-------|
 | Provider auth, provider `429` / `5xx` / `529`, quota, timeout or stall, GitHub API, or review store unavailable | `[!WARNING]` with the stable error code and hint. |
+| Model request over its size limit (`provider.request_too_large`) | `[!WARNING]` titled "Model request too large". |
 | Unknown `internal.error` | `[!CAUTION]` |
 
 A later successful review replaces the alert.

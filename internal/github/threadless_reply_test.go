@@ -79,6 +79,26 @@ func TestAPastedTitleStillNamesTheFinding(t *testing.T) {
 	}
 }
 
+func TestClarificationSaysAPullRequestCommentNamesFindings(t *testing.T) {
+	info, client, _, _ := threadlessFixture(t, nil)
+	res := threadlessAnswer(t, info, client, "Fixed in bbbbbbb: typo", nil)
+	if res.Reason != "clarification" {
+		t.Fatalf("result = %+v", res)
+	}
+	var posted string
+	for _, c := range client.issueStore {
+		if strings.Contains(c.GetBody(), "miu-cr-reply:") {
+			posted = c.GetBody()
+		}
+	}
+	if !strings.Contains(posted, "A pull request comment answers the findings it names.") {
+		t.Fatalf("clarify = %s", posted)
+	}
+	if strings.Contains(posted, "only when one finding is still open") {
+		t.Fatalf("stale clarify = %s", posted)
+	}
+}
+
 func TestAPullRequestCommentNamesAThreadlessFindingByTitleOrNoticeLabel(t *testing.T) {
 	cleanup := LedgerEntry{FP: "aaaaaaaaaaaaaaaa", Path: cleanupFinding.File, Line: 265, Title: cleanupFinding.Title, Status: statusOpen}
 	duration := LedgerEntry{FP: "bbbbbbbbbbbbbbbb", Path: durationFinding.File, Line: 484, Title: durationFinding.Title, Status: statusOpen}

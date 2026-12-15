@@ -269,7 +269,7 @@ func ApplyThreadReply(ctx stdctx.Context, client Client, info *PRInfo, req Threa
 		return ThreadReplyResult{Action: "replied", Reason: "not_in_ledger"}, nil
 	}
 	if clarify {
-		body := botMarker + "\n" + replyToMarker(req.CommentID) + "\n\nName the finding as `path:line`, or reply on its thread. A pull request comment is used only when one finding is still open.\n"
+		body := botMarker + "\n" + replyToMarker(req.CommentID) + "\n\nName each finding as `path:line` or by its title, or reply on its thread. A pull request comment answers the findings it names.\n"
 		posted, err := postedThreadReply(ctx, client, info, req, body)
 		if err != nil {
 			return ThreadReplyResult{Reason: "reply_post_failed"}, mapWriteError("github.thread_reply_failed", "posting clarification", err)
