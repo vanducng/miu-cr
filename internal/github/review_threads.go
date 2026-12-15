@@ -158,7 +158,7 @@ func (g ghClient) reviewThreadsPage(ctx stdctx.Context, query string, variables 
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
-		return reviewThreadsPage{}, err
+		return reviewThreadsPage{}, readFailure(ctx, err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return reviewThreadsPage{}, fmt.Errorf("github graphql review threads: %s: %s", resp.Status, strings.TrimSpace(string(body)))
@@ -176,10 +176,17 @@ func (g ghClient) reviewThreadsPage(ctx stdctx.Context, query string, variables 
 		} `json:"errors"`
 	}
 	if err := json.Unmarshal(body, &decoded); err != nil {
-		return reviewThreadsPage{}, err
+		return reviewThreadsPage{}, readFailure(ctx, err)
 	}
 	if len(decoded.Errors) > 0 {
 		return reviewThreadsPage{}, fmt.Errorf("github graphql review threads: %s", decoded.Errors[0].Message)
 	}
 	return decoded.Data.Repository.PullRequest.ReviewThreads, nil
+}
+
+func readFailure(ctx stdctx.Context, err error) error {
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return ctxErr
+	}
+	return err
 }

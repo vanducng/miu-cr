@@ -3,6 +3,8 @@ package cli
 import (
 	"bytes"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -33,9 +35,14 @@ func TestRedactDetails(t *testing.T) {
 	out := redactDetails(map[string]any{
 		"url":   "https://user:s3cretpw@host/x",
 		"count": 7,
+		"steps": []any{map[string]any{"error": "rejected sk-ant-leakedsecret99"}},
+		"paths": []string{"https://user:s3cretpw@host/y"},
 	})
 	if got, _ := out["url"].(string); got == "" || got == "https://user:s3cretpw@host/x" {
 		t.Errorf("url password not redacted: %v", out["url"])
+	}
+	if nested := fmt.Sprint(out["steps"], out["paths"]); strings.Contains(nested, "leakedsecret99") || strings.Contains(nested, "s3cretpw") {
+		t.Errorf("nested value not redacted: %s", nested)
 	}
 	if out["count"] != 7 {
 		t.Errorf("non-string value altered: %v", out["count"])

@@ -418,7 +418,7 @@ func (a *codexAgent) post(ctx stdctx.Context, retry config.ProviderRetry, progre
 		c.Cause = lastTransient // preserve the transient chain for errors.Is/As
 		return nil, c
 	}
-	return nil, fmt.Errorf("agent: %s", lastTransient.msg)
+	return nil, &clierr.CLIError{Code: codeUnavailable, Message: config.RedactString(lastTransient.msg), Hint: "provider unavailable - retry shortly", Exit: 1, Retry: true, Cause: lastTransient}
 }
 
 // postOnce performs a single Responses request, retrying once on a 401 after a

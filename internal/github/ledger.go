@@ -604,10 +604,7 @@ func ledgerIssue(e LedgerEntry, offDiff bool) string {
 // UNTRUSTED (round-trips through the editable comment) so it is neutralized via
 // mdPathLabel; the inline URL is GitHub-server-assigned (trusted), angle-bracketed.
 func ledgerLocation(info *PRInfo, e LedgerEntry, inlineURLs map[string]string) string {
-	label := mdPathLabel(e.Path)
-	if e.Line > 0 {
-		label = fmt.Sprintf("%s:%d", label, e.Line)
-	}
+	label := capPathLabel(e.Path, lineSuffix(e.Line))
 	if u := inlineURLs[e.FP]; u != "" {
 		return fmt.Sprintf("[`%s`](<%s>)", label, u)
 	}

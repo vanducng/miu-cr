@@ -1,7 +1,6 @@
 package github
 
 import (
-	"strconv"
 	"strings"
 	"time"
 
@@ -178,14 +177,10 @@ func AppendCarriedOffDiff(body string, entries []LedgerEntry) string {
 		b.WriteString("\n\n")
 	}
 	for _, e := range entries {
-		loc := e.Path
-		if e.Line > 0 {
-			loc = loc + ":" + strconv.Itoa(e.Line)
-		}
 		b.WriteString("- **")
 		b.WriteString(severityLabel(e.Sev))
 		b.WriteString("** `")
-		b.WriteString(mdPathLabel(loc))
+		b.WriteString(capPathLabel(e.Path, lineSuffix(e.Line)))
 		b.WriteString("`")
 		if title := mdInline(e.Title); title != "" {
 			b.WriteString(" ")

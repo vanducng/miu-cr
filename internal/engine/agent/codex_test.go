@@ -594,9 +594,9 @@ func TestCodexAgentResponseFailedRetryPath(t *testing.T) {
 		if calls != codexMaxAttempts {
 			t.Fatalf("calls = %d, want %d (transient response.failed must retry)", calls, codexMaxAttempts)
 		}
-		// status 0 ⇒ classifyCodexStatus returns nil ⇒ bare untyped error
-		if ce, ok := err.(*clierr.CLIError); ok {
-			t.Fatalf("transient give-up should be a bare error, got typed %+v", ce)
+		var ce *clierr.CLIError
+		if !errors.As(err, &ce) || ce.Code != codeUnavailable || !ce.Retry {
+			t.Fatalf("a transient give-up must stay retryable: %v", err)
 		}
 	})
 

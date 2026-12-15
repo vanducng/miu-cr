@@ -152,6 +152,7 @@ type ThreadReplyVerdict struct {
 	Accept      bool
 	Explanation string
 	reason      string
+	near        string
 }
 
 // ThreadReplyResult is the outcome of handling one comment.
@@ -564,7 +565,7 @@ func decideReply(ctx stdctx.Context, client Client, info *PRInfo, parsed ParsedR
 			return ThreadReplyVerdict{Accept: false, Explanation: explain}, "", nil
 		}
 		if check.reason != "" {
-			return ThreadReplyVerdict{Accept: false, reason: check.reason}, check.fullSHA, nil
+			return ThreadReplyVerdict{Accept: false, reason: check.reason, near: check.near}, check.fullSHA, nil
 		}
 		if judge == nil {
 			return deterministicFixVerdict(check, target.Entry), check.fullSHA, nil
@@ -596,6 +597,7 @@ type fixCheck struct {
 	lineInPatch bool
 	fileChanged bool
 	reason      string
+	near        string
 }
 
 func inspectFixCommit(ctx stdctx.Context, client Client, info *PRInfo, sha, reason string, entry LedgerEntry) (fixCheck, string, error) {
@@ -609,7 +611,7 @@ func inspectFixCommit(ctx stdctx.Context, client Client, info *PRInfo, sha, reas
 	}
 	full, matched := matchCommitSHA(sha, shas)
 	if !matched {
-		return fixCheck{reason: replyFixNotOnPR}, "", nil
+		return fixCheck{reason: replyFixNotOnPR, near: nearCommitSHA(sha, shas)}, "", nil
 	}
 	files, err := inspector.CommitFiles(ctx, info.Owner, info.Repo, full)
 	if err != nil {
@@ -905,7 +907,7 @@ func replyLine(info *PRInfo, d replyDecision, fallback ParsedReply) string {
 	case parsed.Intent == ReplyFix && d.verdict.Accept:
 		return fixAcceptLine(sha, file)
 	case parsed.Intent == ReplyFix:
-		return fixRejectLine(sha, file, d.verdict)
+		return fixRejectLine(sha, nearSHALink(info, d.verdict.near, len(parsed.SHA)), file, d.verdict)
 	case parsed.Intent == ReplyDefer && d.verdict.Accept:
 		return "Deferral accepted for " + file + "."
 	case parsed.Intent == ReplyDefer:
@@ -924,13 +926,17 @@ func fixAcceptLine(sha, file string) string {
 	return "**Fix is correct.** " + file + " in " + sha + "."
 }
 
-func fixRejectLine(sha, file string, v ThreadReplyVerdict) string {
+func fixRejectLine(sha, near, file string, v ThreadReplyVerdict) string {
 	switch v.reason {
 	case replyFixNotOnPR:
 		if sha == "" {
 			return "**Fix is not correct.** " + file + ". That commit is not on this pull request."
 		}
-		return "**Fix is not correct.** " + file + ". " + sha + " is not on this pull request."
+		line := "**Fix is not correct.** " + file + ". " + sha + " is not on this pull request."
+		if near != "" {
+			line += " Did you mean " + near + "?"
+		}
+		return line
 	case replyFixUnchanged, replyFixLine:
 		return "**Fix is not correct.** " + joinCommit(sha, "does not change", file) + "."
 	default:
@@ -981,7 +987,7 @@ func replySHA(info *PRInfo, d replyDecision, parsed ParsedReply) string {
 	if parsed.SHA == "" {
 		return ""
 	}
-	return "`" + mdPathLabel(shortSHA(parsed.SHA)) + "`"
+	return "`" + mdPathLabel(parsed.SHA) + "`"
 }
 
 func replyFileLink(info *PRInfo, path string, line int) string {
@@ -1008,15 +1014,11 @@ func replyFileLinkable(info *PRInfo, path string) bool {
 }
 
 func shortPathLabel(path string, line int) string {
-	label := path
+	shown := path
 	if strings.Contains(path, "/") {
-		label = pathBase(path)
+		shown = pathBase(path)
 	}
-	label = mdPathLabel(label)
-	if line > 0 {
-		label = fmt.Sprintf("%s:%d", label, line)
-	}
-	return label
+	return capPathLabel(shown, lineSuffix(line))
 }
 
 func pathBase(p string) string {
@@ -1623,6 +1625,29 @@ func matchCommitSHA(want string, shas []string) (string, bool) {
 		}
 	}
 	return hit, hit != ""
+}
+
+func nearSHALink(info *PRInfo, full string, citedLen int) string {
+	if full == "" {
+		return ""
+	}
+	label := full[:min(len(full), max(7, citedLen))]
+	if info != nil && info.HTMLBase != "" && isHexSHA(full) {
+		return fmt.Sprintf("[`%s`](<%s/commit/%s>)", label, strings.TrimRight(info.HTMLBase, "/"), full)
+	}
+	return "`" + label + "`"
+}
+
+func nearCommitSHA(cited string, shas []string) string {
+	cited = strings.ToLower(strings.TrimSpace(cited))
+	if len(cited) < 7 {
+		return ""
+	}
+	full, ok := matchCommitSHA(cited[:7], shas)
+	if !ok {
+		return ""
+	}
+	return full
 }
 
 func patchTouchesLine(patch string, line int) bool {
