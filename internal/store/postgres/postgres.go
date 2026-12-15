@@ -165,13 +165,17 @@ func migrate(ctx context.Context, db *sql.DB, migrations []schemaMigration, op s
 // CLIError. The DSN/password can appear in the underlying error (host, userinfo)
 // so the message is funneled through config.RedactString before it escapes.
 func unavailable(op string, err error) error {
-	return &clierr.CLIError{
+	out := &clierr.CLIError{
 		Code:      "store.unavailable",
 		Message:   config.RedactString(fmt.Sprintf("%s: %v", op, err)),
 		Hint:      "check the postgres backend is reachable and MIUCR_PG_DSN / [store] dsn is correct",
 		Exit:      1,
 		SafeRetry: true,
 	}
+	if errors.Is(err, context.Canceled) {
+		out.Cause = context.Canceled
+	}
+	return out
 }
 
 // Close releases the underlying database handle.

@@ -83,6 +83,7 @@ func reviewErrorIsOperational(code string, retryable bool) bool {
 		"agent.auth_command_failed",
 		"agent.unavailable",
 		"provider.rate_limited",
+		"provider.request_too_large",
 		"quota.exceeded",
 		"review.timeout",
 		"review.stalled",
@@ -103,6 +104,8 @@ func reviewErrorTitle(code string) string {
 		return "Provider unavailable"
 	case "provider.rate_limited":
 		return "Provider rate limit"
+	case "provider.request_too_large":
+		return "Model request too large"
 	case "quota.exceeded":
 		return "Provider quota reached"
 	case "review.timeout":

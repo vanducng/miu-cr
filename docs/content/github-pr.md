@@ -97,6 +97,7 @@ If the review fails before findings exist, `--post` still updates the summary:
 | Failure | Alert |
 |---------|-------|
 | Provider auth, provider `429` / `5xx` / `529`, quota, timeout or stall, GitHub API, or review store unavailable | `[!WARNING]` with the stable error code and hint. |
+| Model request over its size limit (`provider.request_too_large`) | `[!WARNING]` titled "Model request too large". |
 | Unknown `internal.error` | `[!CAUTION]` |
 
 A later successful review replaces the alert.
@@ -128,7 +129,7 @@ Developers answer on the finding's thread. Only the PR author, or an owner, memb
 
 | Reply | Judgment |
 |-------|----------|
-| `Fixed in <sha>: ...` | The commit must be on the PR. The judge sees the other files in that commit, including a fix that leaves the finding's file alone. A check moved to another file counts. Deleting the file without a check elsewhere does not. A patch cut for length ends with a clipped marker. A cited test, run, or measured result for the failure the finding predicts outweighs the finding's premise. A correct reply is one sentence: the verdict, a short file link, and the commit. A rejected reply says what is still wrong. The thread resolves only when the reply holds. |
+| `Fixed in <sha>: ...` | The commit must be on the PR. The judge sees the other files in that commit, including a fix that leaves the finding's file alone. A check moved to another file counts. Deleting the file without a check elsewhere does not. A patch cut for length ends with a clipped marker. A cited test, run, or measured result for the failure the finding predicts outweighs the finding's premise. A correct reply is one sentence: the verdict, a short file link, and the commit. A rejected reply says what is still wrong. The thread resolves only when the reply holds. A finding with no thread is answered in a pull request comment that names it by its title or `file:line`. One comment can answer several findings, each in its own paragraph. |
 | `Deferred: ...` or `Not applicable: ...` | Judged from the stated reason. An accepted deferral moves to `⏸️ Deferred` and does not block approval. A vague reason stays open. |
 
 - One notice comment per review mentions the PR author while findings are open. It is edited in place.

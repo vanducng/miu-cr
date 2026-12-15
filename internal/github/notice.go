@@ -65,8 +65,21 @@ func RenderResponseNotice(author string, items []NoticeItem) string {
 		}
 		b.WriteString("\n")
 	}
+	if anyUnlinked(items) {
+		b.WriteString("\nA finding without a link has no thread. Answer it in a pull request comment that names it by its title or `file:line`: " +
+			"`Fixed in <sha>: <title>`, `Deferred: <title>, <why>` or `Not applicable: <title>, <why>`.\n")
+	}
 	b.WriteString("\n" + threadReplyHint + "\n")
 	return b.String()
+}
+
+func anyUnlinked(items []NoticeItem) bool {
+	for _, item := range items {
+		if item.URL == "" {
+			return true
+		}
+	}
+	return false
 }
 
 func githubLogin(login string) bool {

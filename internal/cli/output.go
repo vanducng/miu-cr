@@ -202,14 +202,32 @@ func redactDetails(details map[string]any) map[string]any {
 	}
 	out := make(map[string]any, len(details))
 	for key, value := range details {
-		switch typed := value.(type) {
-		case string:
-			out[key] = config.RedactString(typed)
-		default:
-			out[key] = value
-		}
+		out[key] = redactValue(value)
 	}
 	return out
+}
+
+func redactValue(value any) any {
+	switch typed := value.(type) {
+	case string:
+		return config.RedactString(typed)
+	case map[string]any:
+		return redactDetails(typed)
+	case []any:
+		out := make([]any, len(typed))
+		for i, v := range typed {
+			out[i] = redactValue(v)
+		}
+		return out
+	case []string:
+		out := make([]string, len(typed))
+		for i, v := range typed {
+			out[i] = config.RedactString(v)
+		}
+		return out
+	default:
+		return value
+	}
 }
 
 // ExitCode maps an error to a process exit status: a CLIError's explicit Exit

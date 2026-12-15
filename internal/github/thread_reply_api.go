@@ -57,7 +57,7 @@ func (g ghClient) ResolveReviewThread(ctx stdctx.Context, threadID string) error
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
-		return err
+		return readFailure(ctx, err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return fmt.Errorf("github graphql resolve thread: %s", resp.Status)
@@ -68,7 +68,7 @@ func (g ghClient) ResolveReviewThread(ctx stdctx.Context, threadID string) error
 		} `json:"errors"`
 	}
 	if err := json.Unmarshal(body, &decoded); err != nil {
-		return err
+		return readFailure(ctx, err)
 	}
 	if len(decoded.Errors) > 0 {
 		return fmt.Errorf("github graphql resolve thread: %s", decoded.Errors[0].Message)

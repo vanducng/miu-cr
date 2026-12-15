@@ -199,11 +199,7 @@ func RenderOffDiffComment(findings []engine.Finding) string {
 	b.WriteString(threadReplyHint)
 	b.WriteString("\n\n")
 	for _, f := range findings {
-		loc := f.File
-		if f.Line > 0 {
-			loc = fmt.Sprintf("%s:%d", loc, f.Line)
-		}
-		fmt.Fprintf(&b, "- **%s** `%s`", severityLabel(f.Severity), mdPathLabel(loc))
+		fmt.Fprintf(&b, "- **%s** `%s`", severityLabel(f.Severity), capPathLabel(f.File, lineSuffix(f.Line)))
 		if title := mdInline(f.Title); title != "" {
 			fmt.Fprintf(&b, " %s", title)
 		}
