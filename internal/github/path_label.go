@@ -11,20 +11,22 @@ const pathLabelCap = 60
 
 const pathLabelParentCap = 72
 
+// capPathLabel shortens a path for a table cell. Length is measured after mdPathLabel, which grows pipes and comment markers.
 func capPathLabel(filePath, lineSuffix string) string {
+	filePath = mdPathLabel(filePath)
+	lineSuffix = mdPathLabel(lineSuffix)
 	full := filePath + lineSuffix
-	fullN := utf8.RuneCountInString(full)
-	if fullN <= pathLabelCap {
-		return mdPathLabel(full)
+	if utf8.RuneCountInString(full) <= pathLabelCap {
+		return full
 	}
 	base := pathBase(filePath)
 	name := base + lineSuffix
 	if utf8.RuneCountInString(name) > pathLabelCap {
-		return mdPathLabel(shorterLabel(full, ellipsisName(base, lineSuffix)))
+		return shorterLabel(full, ellipsisName(base, lineSuffix))
 	}
 	segs := strings.Split(filePath, "/")
 	if len(segs) == 2 {
-		return mdPathLabel(shorterLabel(full, "…/"+name))
+		return shorterLabel(full, "…/"+name)
 	}
 	first := segs[0]
 	parent := segs[len(segs)-2]
@@ -39,7 +41,7 @@ func capPathLabel(filePath, lineSuffix string) string {
 			break
 		}
 	}
-	return mdPathLabel(shorterLabel(full, label))
+	return shorterLabel(full, label)
 }
 
 func shorterLabel(full, label string) string {

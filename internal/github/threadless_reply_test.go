@@ -67,6 +67,18 @@ func ledgerEntry(t *testing.T, ledger []LedgerEntry, fp string) LedgerEntry {
 	return LedgerEntry{}
 }
 
+func TestAPastedTitleStillNamesTheFinding(t *testing.T) {
+	title := "Ask @someone about the cleanup failure"
+	entry := LedgerEntry{FP: "aaaaaaaaaaaaaaaa", Path: "tools/deploy.py", Line: 4, Title: title, Status: statusOpen}
+	pasted := mdInline(title)
+	if !strings.Contains(pasted, "@\u200b") {
+		t.Fatalf("rendered title has no mention mark: %q", pasted)
+	}
+	if !replyNamesFinding(pasted, entry, true) {
+		t.Fatal("a copy of the rendered title did not name the finding")
+	}
+}
+
 func TestAPullRequestCommentNamesAThreadlessFindingByTitleOrNoticeLabel(t *testing.T) {
 	cleanup := LedgerEntry{FP: "aaaaaaaaaaaaaaaa", Path: cleanupFinding.File, Line: 265, Title: cleanupFinding.Title, Status: statusOpen}
 	duration := LedgerEntry{FP: "bbbbbbbbbbbbbbbb", Path: durationFinding.File, Line: 484, Title: durationFinding.Title, Status: statusOpen}

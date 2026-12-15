@@ -167,6 +167,26 @@ func TestPathLabelCapBoundaries(t *testing.T) {
 	}
 }
 
+func TestPathLabelCapHoldsAfterEscaping(t *testing.T) {
+	raw := strings.Repeat("a", pathLabelCap-len(":1")-1) + "|"
+	got := capPathLabel(raw, ":1")
+	full := mdPathLabel(raw + ":1")
+	n := utf8.RuneCountInString(got)
+	if n > pathLabelCap || n > utf8.RuneCountInString(full) {
+		t.Fatalf("label %q is %d runes, cap %d, escaped path %d", got, n, pathLabelCap, utf8.RuneCountInString(full))
+	}
+	if strings.Contains(got, "|") && !strings.Contains(got, `\|`) {
+		t.Fatalf("pipe was not escaped: %q", got)
+	}
+	wide := "dir/" + strings.Repeat("p|", 20) + "/" + strings.Repeat("n", 40) + ".go"
+	got = capPathLabel(wide, ":7")
+	full = mdPathLabel(wide + ":7")
+	n = utf8.RuneCountInString(got)
+	if n > pathLabelParentCap || n > utf8.RuneCountInString(full) {
+		t.Fatalf("wide label %q is %d runes, parent cap %d, escaped path %d", got, n, pathLabelParentCap, utf8.RuneCountInString(full))
+	}
+}
+
 func TestPathLabelIsNeverLongerThanThePath(t *testing.T) {
 	for _, p := range []string{
 		"a/b/" + strings.Repeat("n", 58) + ".go",

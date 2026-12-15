@@ -1326,7 +1326,8 @@ func replyNamesFinding(body string, e LedgerEntry, shortUnique bool) bool {
 		return true
 	}
 	title := strings.ToLower(strings.TrimSpace(e.Title))
-	return len([]rune(title)) >= minTitleMatch && strings.Contains(strings.ToLower(body), title)
+	pasted := strings.ToLower(strings.ReplaceAll(body, "\u200b", ""))
+	return len([]rune(title)) >= minTitleMatch && strings.Contains(pasted, title)
 }
 
 func shortReplyLabel(e LedgerEntry) string {
