@@ -78,6 +78,7 @@ Write actions on `--pr --post` are opt-in: `--suggest` (one-click suggestions),
 |---|---|
 | `agent.auth_failed`, `agent.auth_expired` | Fix the key or rerun `miucr login`. Do not retry. |
 | `provider.rate_limited`, `agent.unavailable` | Retry later; check `error.details.resets_in_seconds`. |
+| `provider.request_too_large` | The request was over the model's size limit. Do not retry the same input. |
 | `review.timeout` | Follow the message. Job deadline: raise `--timeout 1800s` or `[review].timeout`, or narrow the diff (`--include`, `--exclude`). Call timeout: raise `[review].call_timeout` (`review.call_timeout` on the host). Nested deadline of unknown origin: retry and check the provider. |
 | `config.invalid` | Fix the named config field or flag value. |
 | `quota.exceeded` | Wait for the window or raise `[providers.<name>.quota]`. |
@@ -109,6 +110,9 @@ do not run this beside `miucr serve --poll` on the same PR.
    - `Fixed in <sha>: <what changed>`
    - `Deferred: <reason and where it is tracked>`
    - `Not applicable: <why>`
+   A finding with no thread is answered in a pull request comment that names it by
+   its title or `file:line`. One comment can answer several findings when each
+   answer starts with its own keyword.
 4. Repeat on each new head until checks are green and no open findings remain.
    Report merge-ready. Merge only if the user explicitly said to.
 

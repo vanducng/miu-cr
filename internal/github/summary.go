@@ -9,6 +9,7 @@ import (
 
 	"github.com/vanducng/miu-cr/internal/engine"
 	"github.com/vanducng/miu-cr/internal/engine/diff"
+	"github.com/vanducng/miu-cr/internal/mdtext"
 )
 
 // severityOrder ranks severities high→low for a stable histogram.
@@ -582,10 +583,10 @@ func renderOverflow(b *strings.Builder, info *PRInfo, omitted []engine.Finding, 
 		}
 		// Neutralize the chars that could break the `code-span` or the [link text](url)
 		// AND collapse whitespace so a newline can't terminate the row (mdPathLabel).
-		file := mdPathLabel(f.File)
-		loc := fmt.Sprintf("`%s:%d`", file, f.Line)
+		file := capPathLabel(f.File, lineSuffix(f.Line))
+		loc := "`" + file + "`"
 		if url := blobURL(info, f.File, f.Line, f.EndLine); url != "" {
-			loc = fmt.Sprintf("[`%s:%d`](%s)", file, f.Line, url)
+			loc = fmt.Sprintf("[`%s`](%s)", file, url)
 		}
 		cat := ""
 		if c := mdInline(f.Category); c != "" {
@@ -741,36 +742,9 @@ func errorNoticeLevel(level string) string {
 	}
 }
 
-func mdInline(s string) string {
-	s = strings.Join(strings.Fields(s), " ")
-	return strings.NewReplacer(
-		"<", "&lt;", ">", "&gt;", "`", "\\`", "[", "\\[", "]", "\\]", "*", "\\*", "_", "\\_", "|", "\\|", "#", "\\#",
-	).Replace(s)
-}
+func mdInline(s string) string { return mdtext.Inline(s) }
 
-// mdProse neutralizes the structural breakout vectors in untrusted model prose (a
-// finding's rationale, a walkthrough) while keeping it readable and scannable:
-//   - HTML/comment vectors (< >, so </details>, the <!-- miucr:fp --> sentinel, and
-//     <script> can't break out) are escaped.
-//   - Runs of 3+ backticks (``` fences) are DEFUSED backtick-by-backtick so they
-//     can't open a code block that swallows a suggestion/patch fence or the tables
-//     rendered after the prose.
-//   - Single/double backticks are PRESERVED so the model's `inline code` (columns,
-//     tables, functions, paths) renders as monospace instead of literal backticks.
-//
-// A stray unbalanced inline backtick cannot leak into a trailing patch fence: the
-// fence sits on its own line after a blank line (a CommonMark paragraph boundary),
-// where an unclosed inline span ends and renders as a literal backtick. Whitespace
-// and brackets/links are left intact. GitHub renders &lt;/&gt; back to </>.
-func mdProse(s string) string {
-	s = strings.NewReplacer("<", "&lt;", ">", "&gt;").Replace(s)
-	return fenceRe.ReplaceAllStringFunc(s, func(run string) string {
-		return strings.Repeat("\\`", len(run))
-	})
-}
-
-// fenceRe matches a run of 3+ backticks (a fenced code-block delimiter).
-var fenceRe = regexp.MustCompile("`{3,}")
+func mdProse(s string) string { return mdtext.Prose(s) }
 
 func known(sev string) bool {
 	for _, s := range severityOrder {
