@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import { ChartLine, GitPullRequest, House, ListChecks, MessageSquare, Settings, Shield, type LucideIcon } from "lucide-react";
 import type { ReactElement } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -31,6 +31,7 @@ const row = "flex h-8 items-center gap-2.5 rounded-md px-2.5 text-muted-foregrou
 
 function NavItem({ item, collapsed }: { item: Item; collapsed: boolean }) {
   const Icon = item.icon;
+  const inside = useRouterState({ select: (s) => !!item.prefix && s.location.pathname.startsWith(item.prefix) });
   if (!item.to) {
     return (
       <li>
@@ -65,6 +66,7 @@ function NavItem({ item, collapsed }: { item: Item; collapsed: boolean }) {
             collapsed && "justify-center px-0",
           )}
           aria-label={collapsed ? item.label : undefined}
+          {...(inside && { "aria-current": "page" as const })}
         >
           <Icon className="size-3.5" aria-hidden="true" />
           {!collapsed && item.label}

@@ -127,6 +127,17 @@ host:
     github: false
 ```
 
+#### AI provider accounts
+
+Settings, AI providers lists what reviews run on and lets an `admin` add accounts without a config change or restart. An account is an API key plus an endpoint and model. It works with anything that speaks the Anthropic or OpenAI API: pick a service or type your own endpoint.
+
+- **Order.** Accounts marked First, then the repo's provider from the config file, then backups, oldest first. The next review picks up a change.
+- **Failover.** When a provider reports a rate limit, a spent plan or balance, or a refused key, that model call moves to the next provider and the review goes on. Finished subagent passes are not run again. The provider is skipped until its reset time: the one it names, else 2 minutes for a rate limit and 1 hour for the rest. When every provider is limited, the config file's one is tried anyway.
+- **Quota.** `providers.<name>.quota` still caps the config file's provider only. Work that falls back to it from an account is not metered.
+- **Keys.** Sealed with AES-256-GCM under `MIUCR_OAUTH_KEY`; without it the page is read-only. The API returns only a key's last four characters. Moving an account to another host needs the key again. Endpoints must be `https` unless `environment` is `local`.
+
+Every add, change, test and removal is in the audit log.
+
 `pnpm test` in `web/console` runs the page tests. `pnpm e2e` runs Playwright against a console that has the password sign-in on.
 
 ```sh

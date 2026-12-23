@@ -18,6 +18,7 @@ import (
 	"github.com/vanducng/miu-cr/internal/engine/agent"
 	ghub "github.com/vanducng/miu-cr/internal/github"
 	"github.com/vanducng/miu-cr/internal/sarif"
+	"github.com/vanducng/miu-cr/internal/serve"
 )
 
 // classifyReviewErr types a ctx timeout/cancel raised during the review pass;
@@ -321,6 +322,7 @@ type PRReviewRequest struct {
 	// (where Provider carries the kind); empty on the CLI path (wire uses Provider).
 	Quota         *config.QuotaConfig
 	QuotaProvider string
+	Fallback      serve.ProviderFallback
 
 	IncludeGlobs    []string
 	ExcludeGlobs    []string

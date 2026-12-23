@@ -28,7 +28,7 @@ type apiRoute struct {
 // apiRoutes is the JSON API the console app reads; openapi.yaml describes
 // exactly these routes.
 func (c *Console) apiRoutes() []apiRoute {
-	member := config.ConsoleRoleMember
+	member, admin := config.ConsoleRoleMember, config.ConsoleRoleAdmin
 	return []apiRoute{
 		{http.MethodGet, "/console/api/sign-in-options", c.apiSignInOptions, []int{200}},
 		{http.MethodPost, "/console/api/sign-in/password", c.apiPasswordSignIn, []int{204, 400, 401, 403, 404, 429, 500}},
@@ -36,6 +36,11 @@ func (c *Console) apiRoutes() []apiRoute {
 		{http.MethodPost, "/console/api/sign-out", c.apiSignedIn(member, c.apiSignOut), []int{204, 401, 403, 500}},
 		{http.MethodGet, "/console/api/overview", c.apiSignedIn(member, c.apiOverview), []int{200, 401}},
 		{http.MethodGet, "/console/api/audit", c.apiSignedIn(member, c.apiAudit), []int{200, 401, 500}},
+		{http.MethodGet, "/console/api/providers", c.apiSignedIn(member, c.apiProviders), []int{200, 401, 500}},
+		{http.MethodPost, "/console/api/providers", c.apiSignedIn(admin, c.providerWrite(c.apiProviderAdd)), []int{200, 400, 401, 403, 409, 500, 503}},
+		{http.MethodPost, "/console/api/providers/{id}", c.apiSignedIn(admin, c.providerWrite(c.apiProviderUpdate)), []int{204, 400, 401, 403, 404, 409, 500, 503}},
+		{http.MethodPost, "/console/api/providers/{id}/remove", c.apiSignedIn(admin, c.providerWrite(c.apiProviderRemove)), []int{204, 401, 403, 404, 500, 503}},
+		{http.MethodPost, "/console/api/providers/{id}/test", c.apiSignedIn(admin, c.providerWrite(c.apiProviderTest)), []int{200, 401, 403, 404, 500, 503}},
 	}
 }
 
@@ -179,6 +184,7 @@ type auditView struct {
 	Login     string    `json:"login"`
 	Method    string    `json:"method"`
 	Result    string    `json:"result"`
+	Detail    string    `json:"detail"`
 	CreatedAt time.Time `json:"created_at"`
 }
 
@@ -193,7 +199,7 @@ func (c *Console) apiAudit(w http.ResponseWriter, r *http.Request, v viewer) {
 		Entries []auditView `json:"entries"`
 	}{Entries: make([]auditView, 0, len(entries))}
 	for _, e := range entries {
-		out.Entries = append(out.Entries, auditView{Action: e.Action, Login: e.Login, Method: e.Method, Result: e.Result, CreatedAt: e.CreatedAt.UTC()})
+		out.Entries = append(out.Entries, auditView{Action: e.Action, Login: e.Login, Method: e.Method, Result: e.Result, Detail: e.Detail, CreatedAt: e.CreatedAt.UTC()})
 	}
 	writeJSON(w, http.StatusOK, out)
 }

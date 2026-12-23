@@ -129,6 +129,17 @@ type JobReviewOptions struct {
 	// not in the user config.toml the review path otherwise loads.
 	Quota         *config.QuotaConfig
 	QuotaProvider string
+	ProviderFallback
+}
+
+// ProviderFallback is what a job uses once its first provider refuses it. The
+// host fills it when the job starts, never from the config file.
+type ProviderFallback struct {
+	// Route names the first provider; Next are tried after it, in order.
+	Route string
+	Next  []config.ProviderRoute
+	// OnProvider hears each refusal and each provider's first success (nil error).
+	OnProvider func(route string, err error)
 }
 
 // SubmitResult tells callers why a job was not enqueued.

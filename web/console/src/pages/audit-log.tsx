@@ -3,16 +3,26 @@ import type { components } from "@/api/schema.gen";
 import { useAudit } from "@/api/pages";
 import { Chip } from "@/components/chip";
 import { PageState } from "@/components/page-state";
+import { SettingsTabs } from "@/components/shell/settings-tabs";
 import { PageHeader } from "@/components/shell/shell";
 import { formatWhen } from "@/lib/format";
 
 type Entry = components["schemas"]["AuditEntry"];
+
+const providerText: Record<string, string | undefined> = {
+  "provider.add": "Added",
+  "provider.update": "Changed",
+  "provider.remove": "Removed",
+  "provider.test": "Tested",
+};
 
 /** The plain words for one audit row's action. */
 export function actionText(e: Entry) {
   if (e.action === "console.sign_in" && e.result !== "done") return "Sign-in did not finish";
   if (e.action === "console.sign_in") return e.method === "password" ? "Signed in with the password" : "Signed in with GitHub";
   if (e.action === "console.sign_out") return "Signed out";
+  const provider = providerText[e.action];
+  if (provider) return `${provider} provider account ${e.detail}`;
   return e.action;
 }
 
@@ -88,6 +98,7 @@ export function AuditLogPage() {
   return (
     <>
       <PageHeader trail="Settings" title="Audit log" />
+      <SettingsTabs />
       <div className="grid gap-2 p-6 max-md:p-4">
         {isPending ? <PageState state="loading" /> : isError ? <PageState state="error" /> : <AuditTable entries={data} />}
         {data && data.length > 0 && <p className="m-0 text-[13px] text-subtle-foreground">The latest 200 actions, newest first.</p>}

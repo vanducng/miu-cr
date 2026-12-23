@@ -69,7 +69,7 @@ func applyServeThreadReply(ctx stdctx.Context, job serve.Job) (err error) {
 	if err != nil {
 		return err
 	}
-	llm, err := agent.New(creds, job.Timeout)
+	llm, err := newHostAgent(ctx, creds, job.Timeout, review.CallTimeout, review.ProviderFallback)
 	if err != nil {
 		return err
 	}

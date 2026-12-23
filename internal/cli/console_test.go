@@ -96,7 +96,7 @@ func TestHostConsoleSecretsAreCheckedBeforeTheStoreOpens(t *testing.T) {
 }
 
 func TestHostConsoleNeedsAConsoleStore(t *testing.T) {
-	_, err := newHostConsole(consoleHostConfig(false), struct{}{}, &consoleSecrets{key: []byte(strings.Repeat("k", 32))}, nil, nil)
+	_, err := newHostConsole(consoleHostConfig(false), struct{}{}, &consoleSecrets{key: []byte(strings.Repeat("k", 32))}, nil, console.Providers{}, nil)
 	if err == nil || !strings.Contains(err.Error(), "Postgres") {
 		t.Fatalf("err = %v", err)
 	}
@@ -238,7 +238,7 @@ func TestHostConsoleKeepsAuditRowsForTheConfiguredTTL(t *testing.T) {
 		cfg := consoleHostConfig(false)
 		cfg.Host.Retention.ConsoleAuditTTL = tc.ttl
 		st := &pruneOnlyStore{}
-		con, err := newHostConsole(cfg, st, &consoleSecrets{key: []byte(strings.Repeat("k", 32))}, nil, slog.New(slog.DiscardHandler))
+		con, err := newHostConsole(cfg, st, &consoleSecrets{key: []byte(strings.Repeat("k", 32))}, nil, console.Providers{}, slog.New(slog.DiscardHandler))
 		if err != nil {
 			t.Fatal(err)
 		}

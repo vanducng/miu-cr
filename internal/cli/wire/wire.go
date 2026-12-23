@@ -426,12 +426,13 @@ func (prReviewer) ReviewPR(ctx stdctx.Context, req cli.PRReviewRequest) (cli.Rev
 		Auth:          req.Auth,
 		Model:         req.Model,
 		CallTimeout:   req.CallTimeout,
+		Thinking:      req.Thinking,
 		OAuthResolver: oauthResolver(),
 	})
 	if err != nil {
 		return cli.ReviewOutcome{}, err
 	}
-	llm, err := agent.New(creds, req.Timeout)
+	llm, err := newHostAgent(ctx, creds, req.Timeout, req.CallTimeout, req.Fallback)
 	if err != nil {
 		return cli.ReviewOutcome{}, err
 	}

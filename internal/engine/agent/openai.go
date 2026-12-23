@@ -26,6 +26,7 @@ func classifyOpenAIErr(err error) error {
 	if errors.As(err, &apiErr) {
 		if c := classifyStatus(apiErr.StatusCode, err.Error(), hintLoginOpenAI, codeAuthFailed); c != nil {
 			c.Cause = err // preserve the SDK error for errors.Is/As
+			withRetryAfter(c, apiErr.Response)
 			return c
 		}
 	}

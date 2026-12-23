@@ -3,6 +3,7 @@ package agent
 import (
 	stdctx "context"
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -40,6 +41,10 @@ func TestAnthropicRequestShape(t *testing.T) {
 		t.Run(tt.model, func(t *testing.T) {
 			medium := reviewShape(t, tt.model, "medium")
 			assertShape(t, "review/medium", medium, tt.wantThinking, tt.wantEffort, tt.wantTemp)
+
+			if _, cached := medium["cache_control"]; cached != strings.Contains(tt.model, "claude") {
+				t.Errorf("review asks for prompt caching = %v", cached)
+			}
 
 			off := reviewShape(t, tt.model, "off")
 			assertShape(t, "review/off", off, "", "", tt.wantAuxTemp)
