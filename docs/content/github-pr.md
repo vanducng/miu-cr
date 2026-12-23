@@ -125,6 +125,12 @@ Resolution:
 - A new finding is kept only when every non-empty line of its quoted code was added or deleted by those commits and is not unchanged context. A finding that is already open is kept too.
 - Resolution is reversible. A resolved finding whose quoted lines the new commits touched is reopened. An untouched one is not.
 
+### Follow-up reviews
+
+After a push, a posted review sends the model only the files that changed since the last one, each with its whole pull request diff. Open findings in the other files carry over in the ledger and still block approval, and the summary heading says `What changed since the last review`.
+
+The whole pull request is read again when the last review found nothing, missed a file (a failed subagent or a cut diff), or is not in the local store, when its commit is gone after a force push, and with `--force` or `--mode checks`.
+
 Developers answer on the finding's thread. Only the PR author, or an owner, member, or collaborator, is judged.
 
 | Reply | Judgment |
@@ -171,7 +177,7 @@ Submits `APPROVE` instead of `COMMENT` when the policy and all preconditions hol
 
 | Mode | Approves when |
 |------|---------------|
-| `clean` | Zero blocking findings. Accepted deferrals and off-diff notes don't block. |
+| `clean` | Zero blocking findings, counting open ones this run did not repeat. Accepted deferrals and off-diff notes don't block. |
 | `threshold` | The worst blocking finding is at or below `--approval-max-priority` (`P0` to `P4`, default `P4`). With the default, only P4 findings are allowed, so P0 to P3 block. |
 
 All modes also require:
@@ -179,7 +185,7 @@ All modes also require:
 - No finding reaches the gate.
 - The PR is not from a fork.
 - The author is trusted: author association is not `NONE`, `FIRST_TIME_CONTRIBUTOR`, or `FIRST_TIMER`.
-- At least one file was reviewed.
+- At least one file was reviewed, in this run or an earlier one it follows.
 - The head SHA is unchanged when re-fetched right before submitting.
 - The head is mergeable.
 - CI passed. Pending and failing runs wait. A skipped run doesn't block. A cancelled run doesn't block if that check also passed.
