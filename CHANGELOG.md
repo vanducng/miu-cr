@@ -55,6 +55,13 @@ comment with a new marker); subsequent re-runs dedupe normally. On a
 first M5 review **manually** (or off-hours) to absorb the one-time re-post before
 the next scheduled run.
 
+## [0.93.0](https://github.com/vanducng/miu-cr/compare/v0.92.5...v0.93.0) (2026-12-24)
+
+
+### Features
+
+* **review:** read only changed files on follow-up reviews ([#372](https://github.com/vanducng/miu-cr/issues/372)) ([9ac994d](https://github.com/vanducng/miu-cr/commit/9ac994dc896747a09706ba0032180a8f6e07099e))
+
 ## [0.92.5](https://github.com/vanducng/miu-cr/compare/v0.92.4...v0.92.5) (2026-11-08)
 
 
