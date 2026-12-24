@@ -570,6 +570,10 @@ type Request struct {
 	// stays storage-agnostic. Check runs before the LLM call (fail-closed), Record
 	// after with the pass usage.
 	Quota QuotaGate
+
+	// ChangedSince, when non-nil, is a follow-up review: only files this delta
+	// touches are sent to the model. Each still carries its whole pull request diff.
+	ChangedSince []diff.Diff
 }
 
 // QuotaGate meters a provider instance's usage against its configured quota.
@@ -665,6 +669,13 @@ func (e *Engine) Review(ctx stdctx.Context, req Request) (ReviewResult, error) {
 		Include:    req.IncludeGlobs,
 		Exclude:    req.ExcludeGlobs,
 	})
+	unchanged := 0
+	if req.ChangedSince != nil {
+		all := len(selected)
+		selected = touchedFiles(selected, req.ChangedSince)
+		unchanged = all - len(selected)
+		req.Instruction = joinPrompt(followUpInstruction(unchanged), req.Instruction)
+	}
 
 	if len(selected) == 0 {
 		return ReviewResult{
@@ -675,6 +686,8 @@ func (e *Engine) Review(ctx stdctx.Context, req Request) (ReviewResult, error) {
 				"findings_total": float64(0),
 				"max_severity":   maxSeverity(nil),
 				"gate":           req.Gate,
+
+				StatFilesUnchanged: float64(unchanged),
 			},
 		}, nil
 	}
@@ -782,6 +795,9 @@ func (e *Engine) Review(ctx stdctx.Context, req Request) (ReviewResult, error) {
 		"rules_bytes":      float64(len(rulesText)),
 		"context_ms":       float64(assembleMS),
 		"provider_ms":      float64(agentMS),
+	}
+	if req.ChangedSince != nil {
+		stats[StatFilesUnchanged] = float64(unchanged)
 	}
 	if semanticStat != "" {
 		stats["semantic_recall"] = semanticStat

@@ -73,12 +73,16 @@ func startsWithMermaidKeyword(d string) bool {
 // skimmable lead-in above the tracking tables, never a wall of detail.
 const maxWalkthroughBullets = 5
 
-func renderWalkthrough(b *strings.Builder, walkthrough string) {
+func renderWalkthrough(b *strings.Builder, walkthrough string, followUp bool) {
 	walkthrough = capBullets(strings.TrimSpace(walkthrough), maxWalkthroughBullets)
 	if walkthrough == "" {
 		return
 	}
-	b.WriteString("**What changed:**\n")
+	title := "What changed"
+	if followUp {
+		title = "What changed since the last review"
+	}
+	b.WriteString("**" + title + ":**\n")
 	b.WriteString(mdProse(walkthrough))
 	b.WriteString("\n\n")
 }

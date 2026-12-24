@@ -513,6 +513,7 @@ func (prReviewer) ReviewPR(ctx stdctx.Context, req cli.PRReviewRequest) (cli.Rev
 		Provider:        string(creds.Kind),
 		Model:           creds.Model,
 		Quota:           gate,
+		ChangedSince:    followUpDelta(ctx, runner, dir, info, hist, req),
 		Owner:           info.Owner,
 		Repo:            info.Repo,
 		Number:          info.Number,
@@ -852,9 +853,6 @@ func approvalReuseOK(ctx stdctx.Context, client mgithub.Client, info *mgithub.PR
 }
 
 func priorReviewShape(info *mgithub.PRInfo, rec store.ReviewRecord, haveRec bool, gate string) (findings []engine.Finding, reviewedFiles int, gateClean bool) {
-	if haveRec {
-		return rec.Findings, reviewedFilesFromStats(rec.Stats), !engine.GateFailed(rec.Findings, gate) && !engine.SubagentsDegraded(rec.Stats)
-	}
 	for _, e := range info.PriorLedger {
 		if e.Status != "open" && e.Status != "reopened" {
 			continue
@@ -864,6 +862,10 @@ func priorReviewShape(info *mgithub.PRInfo, rec store.ReviewRecord, haveRec bool
 			severity = "critical"
 		}
 		findings = append(findings, engine.Finding{Severity: severity})
+	}
+	if haveRec {
+		findings = append(findings, rec.Findings...)
+		return findings, reviewedFilesFromStats(rec.Stats), !engine.GateFailed(findings, gate) && !engine.SubagentsDegraded(rec.Stats)
 	}
 	return findings, len(info.Files), !engine.GateFailed(findings, gate)
 }
@@ -1010,6 +1012,7 @@ func publishReviewLocked(ctx stdctx.Context, client mgithub.Client, info *mgithu
 		Gate:          req.Gate,
 		GateClean:     !engine.GateFailed(gateFindings, req.Gate) && !engine.SubagentsDegraded(res.Stats),
 		ReviewedFiles: reviewedFilesFromStats(res.Stats),
+		OpenFindings:  gateFindings,
 		FilterMode:    filterModeOf(req.FilterMode),
 		MinSeverity:   req.MinSeverity,
 		Format:        req.Format,
@@ -1036,6 +1039,7 @@ func publishReviewLocked(ctx stdctx.Context, client mgithub.Client, info *mgithu
 			FilterMode:          filterModeOf(req.FilterMode),
 			ReviewID:            res.ID,
 			Walkthrough:         res.Walkthrough,
+			FollowUp:            carriedFilesFromStats(res.Stats) > 0,
 			FileSummaries:       res.FileSummaries,
 			Diagram:             res.Diagram,
 			Version:             cli.Version(),
@@ -1272,10 +1276,14 @@ func approveActionFor(event string) string {
 // reviewedFilesFromStats reads the engine's files_reviewed stat (a float64) so the
 // approve resolver can require ≥1 file actually reviewed.
 func reviewedFilesFromStats(stats map[string]any) int {
-	if v, ok := stats["files_reviewed"].(float64); ok {
-		return int(v)
-	}
-	return 0
+	v, _ := stats["files_reviewed"].(float64)
+	return int(v) + carriedFilesFromStats(stats)
+}
+
+// carriedFilesFromStats counts files an earlier review of this pull request covered.
+func carriedFilesFromStats(stats map[string]any) int {
+	v, _ := stats[engine.StatFilesUnchanged].(float64)
+	return int(v)
 }
 
 // agentAdapter bridges the concrete Anthropic agent (agent.Context) to the

@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -399,6 +400,9 @@ type PostReviewOptions struct {
 	GateClean     bool       // caller-computed !engine.GateFailed(findings, Gate)
 	ReviewedFiles int        // count of files actually reviewed; APPROVE requires >0
 	FilterMode    FilterMode // inline-eligibility filter; empty = diff_context (default)
+	// OpenFindings are every finding still open on the pull request, also those
+	// this run did not repeat. Approval is decided on them.
+	OpenFindings []engine.Finding
 	// MinSeverity is the inline-posting floor: none|info|low|medium|high|critical.
 	// Empty/"none" posts everything (current behavior); a real floor drops
 	// below-threshold findings from INLINE only; they still reach the summary/SARIF.
@@ -539,7 +543,7 @@ func PostReview(ctx stdctx.Context, client Client, info *PRInfo, findings []engi
 		submitted = append(submitted, PostedFinding{Fingerprint: fp, Path: f.File})
 	}
 
-	event, reason, priorApproval := resolveApproveEvent(ctx, client, info, opts, findings)
+	event, reason, priorApproval := resolveApproveEvent(ctx, client, info, opts, append(slices.Clip(findings), opts.OpenFindings...))
 	result := PostReviewResult{Posted: len(comments), Omitted: omitted, OmittedFindings: omittedFindings, Ranges: ranges, Suggestions: suggestions, Event: event, Reason: reason}
 	if event == "APPROVE" && priorApproval && len(findings) == 0 {
 		summary = ""

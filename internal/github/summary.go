@@ -285,9 +285,11 @@ type SummaryOptions struct {
 	// FilterMode is the inline-eligibility filter used for posting; the ledger
 	// Open table marks a finding (off-diff) when it falls outside this set (so it
 	// could not be carried as an inline comment). Empty = diff_context.
-	FilterMode    FilterMode
-	ReviewID      string
-	Walkthrough   string
+	FilterMode  FilterMode
+	ReviewID    string
+	Walkthrough string
+	// FollowUp marks a walkthrough that covers only the changes since the last review.
+	FollowUp      bool
 	FileSummaries map[string]string
 	Diagram       string
 	// Version is the miucr release tag appended to the footer "Posted by" line
@@ -372,7 +374,7 @@ func RenderSummaryFull(info *PRInfo, findings []engine.Finding, stats map[string
 		fmt.Fprintf(&b, "**Result:** %s\n\n", result)
 		renderApprovalBlocker(&b, opts.ApprovalReason)
 		if p.Walkthrough && !opts.SuppressWalkthrough {
-			renderWalkthrough(&b, opts.Walkthrough)
+			renderWalkthrough(&b, opts.Walkthrough, opts.FollowUp)
 		}
 		renderLedger(&b, info, opts.Ledger, opts.InlineURLs, offDiffSet(findings, opts.Diffs, opts.FilterMode))
 	} else {
@@ -396,7 +398,7 @@ func RenderSummaryFull(info *PRInfo, findings []engine.Finding, stats map[string
 			b.WriteString("\n\n")
 		}
 		if p.Walkthrough && !opts.SuppressWalkthrough {
-			renderWalkthrough(&b, opts.Walkthrough)
+			renderWalkthrough(&b, opts.Walkthrough, opts.FollowUp)
 		}
 	}
 	if p.Diagram {
