@@ -222,7 +222,10 @@ func checkSummary(findings []engine.Finding, stats map[string]any, omitted int) 
 			}
 		}
 	}
-	fmt.Fprintf(&b, "\n\nFiles reviewed: %s. Context: %s.", statInt(stats, "files_reviewed"), truncationLevel(stats))
+	if missed, total := incompleteFiles(stats); missed > 0 {
+		b.WriteString(" Incomplete review: " + incompleteReviewText(missed, total))
+	}
+	fmt.Fprintf(&b, "\n\nFiles reviewed: %s. Context: %s.", statInt(stats, "files_reviewed"), contextLevel(stats))
 	if omitted > 0 {
 		fmt.Fprintf(&b, "\n\n%d annotation(s) over the %d-annotation cap were omitted.", omitted, maxCheckAnnotations)
 	}

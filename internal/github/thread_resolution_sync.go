@@ -189,7 +189,11 @@ func replaceSummaryLedgerBody(body string, info *PRInfo, ledger []LedgerEntry, i
 	if !strings.Contains(body, ReviewMarker) || !strings.Contains(body, ledgerPrefix) {
 		return "", false
 	}
-	next, ok := replaceResultLine(body, ledgerResultLine(ledger, info.ReviewCount, info.HeadSHA, reviewChangeSizeOf(info, nil)))
+	result := ledgerResultLine(ledger, info.ReviewCount, info.HeadSHA, reviewChangeSizeOf(info, nil))
+	if strings.Contains(body, incompleteReviewPrefix) && !hasOpenLedgerEntry(ledger) {
+		result = incompleteResultBadge
+	}
+	next, ok := replaceResultLine(body, result)
 	if !ok {
 		return "", false
 	}

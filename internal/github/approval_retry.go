@@ -60,6 +60,9 @@ func RetryDeferredApproval(ctx stdctx.Context, client Client, info *PRInfo, poli
 	if !approvalFindingsAllowed(normalizeApprovalPolicy(policy), openLedgerFindings(ParseLedger(body))) {
 		return DeferredApprovalResult{Reason: approveReasonThresholdFailed}, nil
 	}
+	if strings.Contains(body, approvalHeldMarker) {
+		return DeferredApprovalResult{Reason: approveReasonGateFailed}, nil
+	}
 	approved, reason := ApproveResolvedLedger(ctx, client, info, policy, summaryCommentURL(info, commentID, ""))
 	if !approved && reason != approveReasonApproved {
 		return DeferredApprovalResult{Reason: reason}, nil
@@ -90,6 +93,9 @@ func approveClearedPublishedHead(ctx stdctx.Context, client Client, info *PRInfo
 	reviewed := parsePublishedCommit(body)
 	if reviewed == "" || !strings.EqualFold(reviewed, info.HeadSHA) || !LedgerClearForApproval(ParseLedger(body)) {
 		return false, ""
+	}
+	if strings.Contains(body, approvalHeldMarker) {
+		return false, approveReasonGateFailed
 	}
 	approved, reason := ApproveResolvedLedger(ctx, client, info, policy, summaryCommentURL(info, summaryID, ""))
 	if approved || !approvalRetryReason(reason) {
