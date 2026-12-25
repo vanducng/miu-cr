@@ -498,10 +498,7 @@ func renderReviewReference(b *strings.Builder, info *PRInfo, stats map[string]an
 	if adds > 0 || dels > 0 {
 		fmt.Fprintf(b, "- %s · estimated review size\n", effortBadge(effortSize(files, adds+dels)))
 	}
-	lvl := truncationLevel(stats)
-	if missed, _ := incompleteFiles(stats); missed > 0 {
-		lvl = contextLevelPartial
-	}
+	lvl := contextLevel(stats)
 	fmt.Fprintf(b, "- %s · %s\n", contextBadge(lvl), contextNote(lvl))
 	b.WriteString("\n</details>\n")
 }

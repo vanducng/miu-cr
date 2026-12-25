@@ -27,6 +27,13 @@ func incompleteFiles(stats map[string]any) (missed, total int) {
 	return missed, total
 }
 
+func contextLevel(stats map[string]any) string {
+	if missed, _ := incompleteFiles(stats); missed > 0 {
+		return contextLevelPartial
+	}
+	return truncationLevel(stats)
+}
+
 func incompleteReviewText(missed, total int) string {
 	return fmt.Sprintf("%d of %d file%s did not get a complete review because a review pass failed.", missed, total, plural(total))
 }

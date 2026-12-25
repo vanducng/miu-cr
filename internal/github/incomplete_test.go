@@ -77,7 +77,7 @@ func TestLedgerSyncKeepsIncompleteResult(t *testing.T) {
 }
 
 func TestCheckSummarySaysReviewIsIncomplete(t *testing.T) {
-	if out := checkSummary(nil, subagentRunStats(true, true), 0); !strings.Contains(out, "Incomplete review: 9 of 12 files") {
+	if out := checkSummary(nil, subagentRunStats(true, true), 0); !strings.Contains(out, "Incomplete review: 9 of 12 files") || !strings.Contains(out, "Context: partial.") {
 		t.Fatalf("check summary hides the failed pass: %q", out)
 	}
 	if out := checkSummary(nil, subagentRunStats(false, true), 0); strings.Contains(out, "Incomplete") {
