@@ -55,6 +55,13 @@ comment with a new marker); subsequent re-runs dedupe normally. On a
 first M5 review **manually** (or off-hours) to absorb the one-time re-post before
 the next scheduled run.
 
+## [0.93.1](https://github.com/vanducng/miu-cr/compare/v0.93.0...v0.93.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **github:** say when a failed review pass left files unreviewed ([#374](https://github.com/vanducng/miu-cr/issues/374)) ([17f5a62](https://github.com/vanducng/miu-cr/commit/17f5a62e2611ad4da5088fc58c7fcd4c842a5109))
+
 ## [0.93.0](https://github.com/vanducng/miu-cr/compare/v0.92.5...v0.93.0) (2026-12-24)
 
 
