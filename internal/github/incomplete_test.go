@@ -1,8 +1,15 @@
 package github
 
 import (
+	stdctx "context"
 	"strings"
 	"testing"
+	"time"
+
+	gh "github.com/google/go-github/v84/github"
+
+	"github.com/vanducng/miu-cr/internal/config"
+	"github.com/vanducng/miu-cr/internal/engine"
 )
 
 func subagentRunStats(failed bool, requireAll bool) map[string]any {
@@ -82,5 +89,46 @@ func TestCheckSummarySaysReviewIsIncomplete(t *testing.T) {
 	}
 	if out := checkSummary(nil, subagentRunStats(false, true), 0); strings.Contains(out, "Incomplete") {
 		t.Fatalf("complete run reported incomplete: %q", out)
+	}
+}
+
+func TestIncompleteReviewIsNotApprovedLater(t *testing.T) {
+	now := time.Date(2026, 6, 28, 10, 0, 0, 0, time.UTC)
+	const head = "bbbbbb2222222222222222222222222222222222"
+	policy := config.ApprovalPolicy{Mode: "clean"}
+	for _, tt := range []struct {
+		name       string
+		failed     bool
+		requireAll bool
+		wantReview int
+	}{
+		{"required pass failed", true, true, 0},
+		{"optional pass failed", true, false, 1},
+		{"complete", false, true, 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			info := &PRInfo{Owner: "o", Repo: "r", Number: 1, HeadSHA: head, HTMLBase: "https://github.com/o/r", ReviewCount: 1, AuthorAssociation: "MEMBER"}
+			f := engine.Finding{File: "a.go", Line: 5, Severity: "low", Category: "bug", Title: "thing", QuotedCode: "x"}
+			render := func(ledger []LedgerEntry, reason string) *syncRecordClient {
+				body := RenderSummaryFull(info, []engine.Finding{f}, subagentRunStats(tt.failed, tt.requireAll), 0, nil, nil,
+					SummaryOptions{Ledger: ledger, Published: true, ApprovalReason: reason})
+				return &syncRecordClient{
+					recordClient: recordClient{headSHA: head, issueStore: []*gh.IssueComment{{ID: gh.Ptr(int64(7)), User: &gh.User{Login: gh.Ptr("reviewer")}, Body: gh.Ptr(body)}}},
+					threads:      []ReviewThread{{Resolved: true, Comments: []ReviewThreadComment{{Body: fpMarker(Fingerprint(f))}}}},
+				}
+			}
+
+			synced := render(MergeLedger(nil, []engine.Finding{f}, "aaaaaa1", map[string]bool{"a.go": true}, now), approveReasonThresholdFailed)
+			res, err := SyncSummaryConversationResolved(stdctx.Background(), synced, info, policy, now.Add(time.Hour))
+			if err != nil || synced.createReviewN != tt.wantReview {
+				t.Fatalf("sync: reviews=%d want %d, result %+v, err %v", synced.createReviewN, tt.wantReview, res, err)
+			}
+
+			retried := render([]LedgerEntry{}, approveReasonChecksNotGreen)
+			retry, err := RetryDeferredApproval(stdctx.Background(), retried, info, policy)
+			if err != nil || retried.createReviewN != tt.wantReview {
+				t.Fatalf("retry: reviews=%d want %d, result %+v, err %v", retried.createReviewN, tt.wantReview, retry, err)
+			}
+		})
 	}
 }

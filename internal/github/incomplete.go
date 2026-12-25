@@ -9,6 +9,7 @@ import (
 
 const (
 	incompleteReviewPrefix = "> **Incomplete review:**"
+	approvalHeldMarker     = "<!-- miu-cr-approval-held:incomplete_review -->"
 	incompleteResultBadge  = "<sub><sub>![Incomplete](https://img.shields.io/badge/Incomplete-orange?style=flat)</sub></sub> no findings in the files that were reviewed"
 	incompleteResultPlain  = "incomplete, no findings in the files that were reviewed"
 	contextLevelPartial    = "partial"
@@ -42,6 +43,9 @@ func renderIncompleteReview(b *strings.Builder, stats map[string]any, approvalRe
 	missed, total := incompleteFiles(stats)
 	if missed == 0 {
 		return
+	}
+	if engine.SubagentsDegraded(stats) {
+		b.WriteString(approvalHeldMarker + "\n")
 	}
 	b.WriteString(incompleteReviewPrefix + " " + incompleteReviewText(missed, total))
 	if engine.SubagentsDegraded(stats) && approvalReason == approveReasonGateFailed {
