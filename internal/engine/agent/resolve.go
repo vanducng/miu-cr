@@ -75,6 +75,9 @@ type ResolveInput struct {
 	// CallTimeout, when set, overrides [review].call_timeout (the host sets it per repo).
 	CallTimeout string
 
+	// Thinking, when set, overrides [review].thinking (the host sets it per repo).
+	Thinking string
+
 	// OAuthResolver, when set, supplies the cached `miucr login` credential for
 	// the OpenAI path. It is injected by the cli/config layer so this package
 	// performs no filesystem access of its own. It is consulted ONLY when no
@@ -145,7 +148,7 @@ func resolveWith(cfg config.Config, in ResolveInput) (Credentials, error) {
 	if cfg.Review.Temperature != nil {
 		creds.Temperature = *cfg.Review.Temperature
 	}
-	creds.Thinking = cfg.Review.Thinking
+	creds.Thinking = firstNonEmpty(in.Thinking, cfg.Review.Thinking)
 	callTimeout := cfg.Review.CallTimeout
 	if strings.TrimSpace(in.CallTimeout) != "" {
 		callTimeout = in.CallTimeout

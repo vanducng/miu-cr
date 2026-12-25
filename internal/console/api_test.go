@@ -187,6 +187,7 @@ func TestOpenAPIMatchesTheAPI(t *testing.T) {
 	for name, v := range map[string]any{
 		"SignInOptions": signInOptions{}, "PasswordForm": passwordForm{}, "Session": sessionView{},
 		"Overview": overviewView{}, "AuditEntry": auditView{}, "Error": apiError{},
+		"ProviderForm": providerForm{}, "ProviderAccount": providerView{}, "ConfigProvider": configProviderView{}, "ProvidersPage": providersPage{}, "ProviderTest": providerTestView{},
 	} {
 		schema, ok := doc.Components.Schemas[name]
 		if !ok {

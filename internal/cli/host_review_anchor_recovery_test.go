@@ -59,7 +59,7 @@ func TestBuildServeReviewFnForwardsAnchorRecovery(t *testing.T) {
 	t.Cleanup(func() { SetPRReviewer(prev) })
 
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	fn := buildServeReviewFn(log, "high", nil, nil, false)
+	fn := buildServeReviewFn(log, "high", nil, nil, false, nil)
 
 	off := false
 	job := serve.Job{Ref: "octocat/hello#7", Timeout: time.Second, Review: &serve.JobReviewOptions{Gate: "high", AnchorRecovery: &off}}

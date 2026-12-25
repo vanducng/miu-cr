@@ -47,8 +47,10 @@ type Options struct {
 	AuditRetention time.Duration
 	// GitHub is the GitHub sign-in; nil unless host.console.github is on.
 	GitHub *GitHubSignIn
-	Log    *slog.Logger
-	Now    func() time.Time
+	// Providers backs the provider accounts page.
+	Providers Providers
+	Log       *slog.Logger
+	Now       func() time.Time
 }
 
 // Console is the /console handler.
@@ -69,6 +71,8 @@ type Console struct {
 	limiter  *failLimiter
 	auditTTL time.Duration
 	gh       *GitHubSignIn
+
+	providers Providers
 	// ghLimiter bounds GitHub callbacks that do not sign anyone in, so a
 	// stranger cannot fill the audit log or spend GitHub calls.
 	ghLimiter *failLimiter
@@ -90,7 +94,7 @@ func New(o Options) (*Console, error) {
 		return nil, errors.New("console: host.console.public_url is not an origin")
 	}
 	c := &Console{
-		cfg: o.Config, store: o.Store, key: o.Key, log: o.Log, now: o.Now, app: o.App,
+		cfg: o.Config, store: o.Store, key: o.Key, log: o.Log, now: o.Now, app: o.App, providers: o.Providers,
 		origin: u.Scheme + "://" + u.Host, secure: u.Scheme == "https",
 		limiter: newFailLimiter(failsPerSource, failsTotal, failWindow), auditTTL: o.AuditRetention,
 		ghLimiter: newFailLimiter(failsPerSource, failsTotal, failWindow),

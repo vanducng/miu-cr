@@ -6,6 +6,7 @@ import { Shell } from "@/components/shell/shell";
 import { Button } from "@/components/ui/button";
 import { AuditLogPage } from "@/pages/audit-log";
 import { OverviewPage } from "@/pages/overview";
+import { ProvidersPage } from "@/pages/providers";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { SignInPage } from "@/pages/sign-in";
 
@@ -71,7 +72,13 @@ const auditLog = createRoute({
   component: AuditLogPage,
 });
 
-export const routeTree = root.addChildren([signIn, signedIn.addChildren([overview, auditLog])]);
+const providers = createRoute({
+  getParentRoute: () => signedIn,
+  path: "/settings/providers",
+  component: ProvidersPage,
+});
+
+export const routeTree = root.addChildren([signIn, signedIn.addChildren([overview, auditLog, providers])]);
 
 /** The console router. Any 401 drops every cached answer and opens sign-in. */
 export function makeRouter(queryClient: QueryClient, history?: RouterHistory) {

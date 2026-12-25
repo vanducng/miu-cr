@@ -106,6 +106,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/console/api/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The provider accounts and the config file's providers, with their limits */
+        get: operations["listProviders"];
+        put?: never;
+        /** Add a provider account (admin) */
+        post: operations["addProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/console/api/providers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change a provider account (admin) */
+        post: operations["updateProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/console/api/providers/{id}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove a provider account and its key (admin) */
+        post: operations["removeProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/console/api/providers/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send one small request with a provider account (admin) */
+        post: operations["testProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -157,14 +226,83 @@ export interface components {
              * @example refused
              */
             result: string;
+            /** @description What the action changed, such as a provider account's name; often empty */
+            detail: string;
             /** Format: date-time */
             created_at: string;
         };
         AuditPage: {
             entries: components["schemas"]["AuditEntry"][];
         };
+        /**
+         * @description The API format the endpoint speaks
+         * @enum {string}
+         */
+        ProviderKind: "anthropic" | "openai";
+        /**
+         * @description api_key sends the provider's own key header; bearer sends Authorization and is for Anthropic-format gateways
+         * @enum {string}
+         */
+        ProviderAuth: "api_key" | "bearer";
+        /**
+         * @description Why reviews skip the provider until limited_until, or ready
+         * @enum {string}
+         */
+        ProviderStatus: "ready" | "used_up" | "rate_limited" | "quota" | "key_refused" | "key_unreadable";
+        ProviderForm: {
+            name: string;
+            kind: components["schemas"]["ProviderKind"];
+            base_url: string;
+            model: string;
+            auth: components["schemas"]["ProviderAuth"];
+            /**
+             * Format: password
+             * @description Empty on an update keeps the stored key; never sent back
+             */
+            api_key: string;
+            enabled: boolean;
+            /** @description Use before the config file's provider instead of only when that one is limited */
+            preferred: boolean;
+        };
+        ProviderAccount: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            kind: components["schemas"]["ProviderKind"];
+            base_url: string;
+            model: string;
+            auth: components["schemas"]["ProviderAuth"];
+            /** @description The key's last four characters, or empty */
+            key_hint: string;
+            enabled: boolean;
+            preferred: boolean;
+            status: components["schemas"]["ProviderStatus"];
+            /** Format: date-time */
+            limited_until: string | null;
+        };
+        ConfigProvider: {
+            name: string;
+            kind: components["schemas"]["ProviderKind"];
+            base_url: string;
+            model: string;
+            /** @description How many enabled repositories use it */
+            repos: number;
+            status: components["schemas"]["ProviderStatus"];
+            /** Format: date-time */
+            limited_until: string | null;
+        };
+        ProvidersPage: {
+            accounts: components["schemas"]["ProviderAccount"][];
+            config: components["schemas"]["ConfigProvider"][];
+            /** @description False when the server has no key to seal provider keys with */
+            can_store_keys: boolean;
+        };
+        ProviderTest: {
+            ok: boolean;
+            message: string;
+        };
         Error: {
-            /** @description A stable code: signed_out, forbidden, csrf, cross_origin, refused, locked, bad_request, not_found, failed */
+            /** @description A stable code: signed_out, forbidden, csrf, cross_origin, refused, locked, bad_request, not_found, name_taken, key_required, no_key_store, failed */
             error: string;
             /** @description A sentence a person can read */
             message: string;
@@ -184,6 +322,7 @@ export interface components {
     parameters: {
         /** @description The csrf value from GET /console/api/session */
         CSRF: string;
+        ProviderID: number;
     };
     requestBodies: never;
     headers: never;
@@ -325,6 +464,153 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             500: components["responses"]["Error"];
+        };
+    };
+    listProviders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The providers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvidersPage"];
+                };
+            };
+            401: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
+    addProvider: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The csrf value from GET /console/api/session */
+                "X-CSRF-Token": components["parameters"]["CSRF"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProviderForm"];
+            };
+        };
+        responses: {
+            /** @description The added account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderAccount"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    updateProvider: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The csrf value from GET /console/api/session */
+                "X-CSRF-Token": components["parameters"]["CSRF"];
+            };
+            path: {
+                id: components["parameters"]["ProviderID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProviderForm"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    removeProvider: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The csrf value from GET /console/api/session */
+                "X-CSRF-Token": components["parameters"]["CSRF"];
+            };
+            path: {
+                id: components["parameters"]["ProviderID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    testProvider: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The csrf value from GET /console/api/session */
+                "X-CSRF-Token": components["parameters"]["CSRF"];
+            };
+            path: {
+                id: components["parameters"]["ProviderID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the provider answered */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderTest"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+            503: components["responses"]["Error"];
         };
     };
 }

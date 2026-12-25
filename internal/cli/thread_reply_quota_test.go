@@ -15,7 +15,7 @@ func TestThreadReplyQuotaCoolsDownInsteadOfRetrying(t *testing.T) {
 		return &CLIError{Code: "provider.rate_limited", Message: "provider rate limited", Exit: 2, Details: map[string]any{"retry_after_seconds": 7200}}
 	})
 	t.Cleanup(func() { SetServeThreadReply(nil) })
-	fn := buildServeReviewFn(slog.New(slog.NewTextHandler(io.Discard, nil)), "high", nil, nil, false)
+	fn := buildServeReviewFn(slog.New(slog.NewTextHandler(io.Discard, nil)), "high", nil, nil, false, nil)
 	job := serve.Job{
 		Kind:  serve.JobKindThreadReply,
 		Ref:   "acme/app#1",
@@ -37,7 +37,7 @@ func TestThreadReplyErrorCoolsDown(t *testing.T) {
 		return &CLIError{Code: "github.thread_reply_failed", Message: "posting reply failed", Exit: 1}
 	})
 	t.Cleanup(func() { SetServeThreadReply(nil) })
-	fn := buildServeReviewFn(slog.New(slog.NewTextHandler(io.Discard, nil)), "high", nil, nil, false)
+	fn := buildServeReviewFn(slog.New(slog.NewTextHandler(io.Discard, nil)), "high", nil, nil, false, nil)
 	job := serve.Job{
 		Kind:  serve.JobKindThreadReply,
 		Ref:   "acme/app#2",

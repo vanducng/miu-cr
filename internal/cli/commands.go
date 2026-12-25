@@ -212,7 +212,11 @@ func serveCommand(opts *options) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				pool := serve.NewPoolWithWorkers(buildServeReviewFn(log, "", reviewStore, traceSinkFactory, captureReasoning), log, workers)
+				router, err := newProviderRouter(hostStore, log)
+				if err != nil {
+					return err
+				}
+				pool := serve.NewPoolWithWorkers(buildServeReviewFn(log, "", reviewStore, traceSinkFactory, captureReasoning, router), log, workers)
 				runner, err := serve.NewHostRunner(serve.HostRunnerConfig{
 					Store:           hostStore,
 					Repos:           snapshot.Repos,
@@ -232,7 +236,7 @@ func serveCommand(opts *options) *cobra.Command {
 				if consoleSecrets == nil {
 					return hostRunnerRuntimeError(serve.RunHost(cmd.Context(), pool, runner))
 				}
-				con, err := newHostConsole(hostCfg, hostStore, consoleSecrets, snapshot.TokenSources[hostCfg.Github.DefaultAccount], log)
+				con, err := newHostConsole(hostCfg, hostStore, consoleSecrets, snapshot.TokenSources[hostCfg.Github.DefaultAccount], consoleProviders(router, hostPath), log)
 				if err != nil {
 					return err
 				}
@@ -351,7 +355,7 @@ func serveCommand(opts *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			reviewFn := buildServeReviewFn(log, gate, reviewStore, traceSinkFactory, captureReasoning)
+			reviewFn := buildServeReviewFn(log, gate, reviewStore, traceSinkFactory, captureReasoning, nil)
 
 			pollCfg := func(disp serve.Dispatcher) serve.PollConfig {
 				return serve.PollConfig{
@@ -1393,7 +1397,7 @@ var serveThreadReply ServeThreadReplyFunc
 // SetServeThreadReply wires reply handling. Called once from wire.init before workers start.
 func SetServeThreadReply(fn ServeThreadReplyFunc) { serveThreadReply = fn }
 
-func buildServeReviewFn(log *slog.Logger, gate string, st serve.ReviewStore, traceSinkFactory func(*slog.Logger) func(step string, payload any), captureReasoning bool) func(serve.Job) error {
+func buildServeReviewFn(log *slog.Logger, gate string, st serve.ReviewStore, traceSinkFactory func(*slog.Logger) func(step string, payload any), captureReasoning bool, router *providerRouter) func(serve.Job) error {
 	return func(j serve.Job) error {
 		if j.Kind == serve.JobKindThreadReply {
 			if serveThreadReply == nil {
@@ -1410,6 +1414,10 @@ func buildServeReviewFn(log *slog.Logger, gate string, st serve.ReviewStore, tra
 			jobCtx, cancel := stdctx.WithTimeout(parentCtx, timeout)
 			defer cancel()
 			jobCtx = agent.WithLogger(jobCtx, log.With(serveJobLogAttrs(j)...))
+			if j.Review != nil {
+				routed := router.route(jobCtx, *j.Review)
+				j.Review = &routed
+			}
 			err := serveThreadReply(jobCtx, j)
 			if err != nil {
 				wait := time.Hour
@@ -1460,6 +1468,7 @@ func buildServeReviewFn(log *slog.Logger, gate string, st serve.ReviewStore, tra
 		}
 		jobCtx, progress, stopWatchdog := withReviewProgressWatchdog(jobCtx, stalledTimeout, progress)
 		defer stopWatchdog()
+		review = router.route(jobCtx, review)
 		out, err := ReviewPRForServe(jobCtx, PRReviewRequest{
 			Ref:                 j.Ref,
 			Token:               j.Token,
@@ -1476,6 +1485,7 @@ func buildServeReviewFn(log *slog.Logger, gate string, st serve.ReviewStore, tra
 			Model:               review.Model,
 			Quota:               review.Quota,
 			QuotaProvider:       review.QuotaProvider,
+			Fallback:            review.ProviderFallback,
 			Timeout:             timeout,
 			ExpandWindow:        review.ExpandWindow,
 			TokenBudget:         review.TokenBudget,

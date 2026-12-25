@@ -32,6 +32,7 @@ func classifyAnthropicErr(err error) error {
 	if errors.As(err, &apiErr) {
 		if c := classifyStatus(apiErr.StatusCode, err.Error(), hintLoginAnthropic, codeAuthFailed); c != nil {
 			c.Cause = err // preserve the SDK error for errors.Is/As
+			withRetryAfter(c, apiErr.Response)
 			return c
 		}
 	}
@@ -255,6 +256,11 @@ func (a *anthropicAgent) Review(ctx stdctx.Context, rc Context) (engine.ReviewOu
 		},
 	}
 	a.applySampling(&params, true)
+	// Anthropic bills the whole conversation again on every tool turn unless asked to
+	// cache it. Other models behind this API cache on their own and may refuse the field.
+	if strings.Contains(strings.ToLower(a.model), "claude") {
+		params.CacheControl = anthropic.NewCacheControlEphemeralParam()
+	}
 
 	emptyRounds, refusedRounds := 0, 0
 	var usage engine.Usage

@@ -2,6 +2,7 @@ package agent
 
 import (
 	"strings"
+	"time"
 
 	"github.com/vanducng/miu-cr/internal/cli/clierr"
 	"github.com/vanducng/miu-cr/internal/config"
@@ -27,6 +28,22 @@ const (
 // the 401/403 code: auth_failed for a bad api key, auth_expired for an OAuth token.
 func classifyStatus(status int, msg, loginHint, authCode string) *clierr.CLIError {
 	switch {
+	case status == 429 || ((status == 400 || status == 402 || status == 403) && usedUpMsg(msg)):
+		ce := &clierr.CLIError{
+			Code:    codeRateLimited,
+			Message: config.RedactString(msg),
+			Hint:    "rate limited — wait for the reset window and retry",
+			Exit:    1,
+			Retry:   true,
+		}
+		if usedUpMsg(msg) {
+			ce.Hint = "the account's usage is spent — wait for its reset, add credit, or use another provider account"
+			ce.Details = map[string]any{"used_up": true}
+			if d := resetFromMsg(msg, time.Now()); d > 0 {
+				ce.Details["resets_in_seconds"] = int(d.Seconds())
+			}
+		}
+		return ce
 	case status == 401 || status == 403:
 		return &clierr.CLIError{
 			Code:    authCode,
@@ -50,14 +67,6 @@ func classifyStatus(status int, msg, loginHint, authCode string) *clierr.CLIErro
 			Code:    codeUnavailable,
 			Message: config.RedactString(msg),
 			Hint:    "provider run failed; retry shortly",
-			Exit:    1,
-			Retry:   true,
-		}
-	case status == 429:
-		return &clierr.CLIError{
-			Code:    codeRateLimited,
-			Message: config.RedactString(msg),
-			Hint:    "rate limited — wait for the reset window and retry",
 			Exit:    1,
 			Retry:   true,
 		}

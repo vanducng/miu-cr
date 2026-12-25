@@ -61,6 +61,8 @@ Both backends have the same tables and columns. Types differ only by dialect (SQ
 | `reviews` | Saved review records. |
 | `pr_findings` | Optional PR-thread dedupe and resolution state (`owner, repo, number, fingerprint, path, status`). |
 | `oauth_credentials` | Postgres only. The `miucr login` record, sealed with AES-256-GCM under `MIUCR_OAUTH_KEY` (migration `0007_oauth_credentials`). See [Credentials](/credentials/#hosted-login-with-the-postgres-store). |
+| `provider_accounts` | Postgres only. Provider accounts added in the console, their keys sealed under `MIUCR_OAUTH_KEY` (migration `0009_provider_accounts`). See [Admin console](/serve-and-action/#ai-provider-accounts). |
+| `provider_limits` | Postgres only. Which providers are at a limit, and until when. |
 | `finding_embeddings` | Postgres only, and only with `[embedding].enabled = true`. A `pgvector` column. See [Semantic code-recall](/semantic-recall/). |
 
 ## Testing and the integration smoke
