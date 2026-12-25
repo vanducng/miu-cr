@@ -357,6 +357,7 @@ func RenderSummaryFull(info *PRInfo, findings []engine.Finding, stats map[string
 	}
 
 	p := presentationFor(opts.Format)
+	missedFiles, _ := incompleteFiles(stats)
 
 	// Keep the H2 small; severity chips ride the compact Result line below, not the header.
 	if p.Heading {
@@ -371,7 +372,14 @@ func RenderSummaryFull(info *PRInfo, findings []engine.Finding, stats map[string
 		if !p.ResultBadges {
 			result = ledgerResultPlain(opts.Ledger)
 		}
+		if missedFiles > 0 && !hasOpenLedgerEntry(opts.Ledger) {
+			result = incompleteResultPlain
+			if p.ResultBadges {
+				result = incompleteResultBadge
+			}
+		}
 		fmt.Fprintf(&b, "**Result:** %s\n\n", result)
+		renderIncompleteReview(&b, stats, opts.ApprovalReason)
 		renderApprovalBlocker(&b, opts.ApprovalReason)
 		if p.Walkthrough && !opts.SuppressWalkthrough {
 			renderWalkthrough(&b, opts.Walkthrough, opts.FollowUp)
@@ -391,7 +399,14 @@ func RenderSummaryFull(info *PRInfo, findings []engine.Finding, stats map[string
 		} else {
 			lead = fmt.Sprintf("%d finding%s", len(findings), plural(len(findings)))
 		}
+		if missedFiles > 0 && len(findings) == 0 {
+			lead = incompleteResultPlain
+			if p.ResultBadges {
+				lead = incompleteResultBadge
+			}
+		}
 		fmt.Fprintf(&b, "**Result:** %s\n\n", lead)
+		renderIncompleteReview(&b, stats, opts.ApprovalReason)
 		renderApprovalBlocker(&b, opts.ApprovalReason)
 		if posted := len(findings) - omittedInline; posted > 0 {
 			b.WriteString(fmt.Sprintf("→ Review the %d inline comment%s below.", posted, plural(posted)))
@@ -484,6 +499,9 @@ func renderReviewReference(b *strings.Builder, info *PRInfo, stats map[string]an
 		fmt.Fprintf(b, "- %s · estimated review size\n", effortBadge(effortSize(files, adds+dels)))
 	}
 	lvl := truncationLevel(stats)
+	if missed, _ := incompleteFiles(stats); missed > 0 {
+		lvl = contextLevelPartial
+	}
 	fmt.Fprintf(b, "- %s · %s\n", contextBadge(lvl), contextNote(lvl))
 	b.WriteString("\n</details>\n")
 }
@@ -529,6 +547,8 @@ func contextNote(level string) string {
 	switch level {
 	case "full":
 		return "the model saw the complete diff"
+	case contextLevelPartial:
+		return "a review pass failed, so some files did not get a complete review"
 	case "hunks_only", "hunks":
 		return "the model saw changed diff hunks; expanded surrounding code was dropped to fit context"
 	case "filenames_only":

@@ -197,7 +197,7 @@ A missed precondition degrades to `COMMENT` and never fails the run. The outcome
 
 | `approve_reason` | Meaning |
 |------------------|---------|
-| `gate_failed` | A finding reached the gate. |
+| `gate_failed` | A finding reached the gate, or a required subagent failed. The summary then says the review is incomplete and how many files it missed. |
 | `fork` | Fork PR. |
 | `findings_above_approval_threshold` | Blocking findings above the threshold. |
 | `untrusted_author` | Author association not trusted. |
