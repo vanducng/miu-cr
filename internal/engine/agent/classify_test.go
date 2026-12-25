@@ -165,6 +165,7 @@ func TestClassifyStatusNamesAContextWindowRefusal(t *testing.T) {
 		"prompt is too long: 200000 tokens > 200000 maximum",
 		"maximum context length exceeded",
 		"error code: context_length_exceeded",
+		"Conversation Too Long This conversation no longer fits in the model's context window, even after summarizing.",
 	} {
 		got := classifyStatus(400, msg, hintLoginAnthropic, codeAuthFailed)
 		if got == nil || got.Code != codeRequestTooLarge || got.Retry {

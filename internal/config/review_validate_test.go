@@ -66,6 +66,8 @@ func TestValidateReview(t *testing.T) {
 		{"context hops zero ok", Review{ContextHops: intPtr(0)}, false},
 		{"context hops negative", Review{ContextHops: intPtr(-1)}, true},
 		{"bad context hops", Review{ContextHops: intPtr(6)}, true},
+		{"batch bytes ok", Review{Subagents: ReviewSubagents{MaxBatchBytes: 300000}}, false},
+		{"bad batch bytes", Review{Subagents: ReviewSubagents{MaxBatchBytes: -1}}, true},
 		{"bad approval mode", Review{Approval: ApprovalPolicy{Mode: "maybe"}}, true},
 		{"bad approval priority", Review{Approval: ApprovalPolicy{Mode: "threshold", MaxPriority: "P9"}}, true},
 		{"approval priority outside threshold", Review{Approval: ApprovalPolicy{Mode: "clean", MaxPriority: "P3"}}, true},

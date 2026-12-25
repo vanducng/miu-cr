@@ -293,6 +293,9 @@ func MergeReviewSubagents(base, file ReviewSubagents) ReviewSubagents {
 	if file.MinContextBytes != 0 {
 		out.MinContextBytes = file.MinContextBytes
 	}
+	if file.MaxBatchBytes != 0 {
+		out.MaxBatchBytes = file.MaxBatchBytes
+	}
 	if file.RequireAll != nil {
 		out.RequireAll = file.RequireAll
 	}

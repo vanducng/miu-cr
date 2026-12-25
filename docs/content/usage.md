@@ -206,6 +206,7 @@ These can also be set under `[review]` in `~/.config/miu/cr/config.toml`. An exp
 ## Subagents and symbol context
 
 - `[review.subagents]` splits a large review into scoped passes by glob. It is still one review: candidate findings are merged, re-anchored, deduped, and gated as usual. A failed required subagent marks the run degraded, so `--approval` will not approve and checks will not report success.
+- A pass whose diff context is over `max_batch_bytes` (default 600000) is split into batches of neighbouring files, also with `mode = "off"`. A batch the model still rejects as too large is halved and retried, up to three times. One review runs at most 24 passes. Files past that, or in a failed batch, are counted as not reviewed in the summary, and approval is withheld. A `token_budget` still trims the diff first, so a small budget means no batches.
 - `symbol_context` is a built-in read-only tool, next to `file_read` and `grep`. It answers cross-file questions: definitions, references, callers, implementations, and dependencies. Languages: Go, TypeScript/JavaScript, Python, PHP, SQL, Rust, Java/C#, C/C++, and Astro/Vue/Svelte components.
 
 Config keys (`[review.subagents]`, `[review.tools]`, `[review.tools.symbol_context]`) are in [Providers & config](/providers/). Runtime behavior is in [How it works](/how-it-works/).

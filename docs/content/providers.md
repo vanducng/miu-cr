@@ -114,6 +114,7 @@ mode = "auto"                  # off|auto|always
 max_parallel = 2               # default 2, capped at 8
 min_files = 8                  # auto threshold; 0 = default
 min_context_bytes = 60000      # auto threshold; 0 = default
+max_batch_bytes = 600000       # a larger pass is split into batches, in every mode; 0 = default
 require_all = true             # a failed subagent blocks approval and check success
 
 [[review.subagents.agents]]
