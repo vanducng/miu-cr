@@ -55,6 +55,13 @@ comment with a new marker); subsequent re-runs dedupe normally. On a
 first M5 review **manually** (or off-hours) to absorb the one-time re-post before
 the next scheduled run.
 
+## [0.94.1](https://github.com/vanducng/miu-cr/compare/v0.94.0...v0.94.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **agent:** give queued tool calls more rounds before a large review fails ([#378](https://github.com/vanducng/miu-cr/issues/378)) ([63a3b0a](https://github.com/vanducng/miu-cr/commit/63a3b0a291f5cd95ad8217ea82ae652cd6c8be04))
+
 ## [0.94.0](https://github.com/vanducng/miu-cr/compare/v0.93.1...v0.94.0) (2026-12-25)
 
 
