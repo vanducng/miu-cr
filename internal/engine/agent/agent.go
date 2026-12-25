@@ -122,7 +122,9 @@ type Agent interface {
 const (
 	defaultMaxToolTurns = 24
 	maxEmptyRounds      = 3
-	maxTokens           = 8192
+	// A gateway can queue tool calls and hand them out one per reply, so refusals need more rounds than JSON repair.
+	maxRefusedRounds = 24
+	maxTokens        = 8192
 
 	// repairMaxTokens bounds the second-pass replacement: a single span's minimal
 	// edit, never a full review.
@@ -254,13 +256,13 @@ func (a *anthropicAgent) Review(ctx stdctx.Context, rc Context) (engine.ReviewOu
 	}
 	a.applySampling(&params, true)
 
-	emptyRounds := 0
+	emptyRounds, refusedRounds := 0, 0
 	var usage engine.Usage
 	maxTurns := toolTurns(rc.Tools)
 	// Loop past maxTurns by maxEmptyRounds: the forced finalize gets the same bounded
 	// JSON-repair rounds an interior turn gets, rather than discarding the whole
-	// attempt to a full retry on one non-JSON reply.
-	for turn := 0; turn < maxTurns+maxEmptyRounds; turn++ {
+	// attempt to a full retry on one non-JSON reply. Refused rounds are counted apart.
+	for turn := 0; turn < maxTurns+maxEmptyRounds+refusedRounds; turn++ {
 		if err := ctx.Err(); err != nil {
 			return engine.ReviewOutput{}, err
 		}
@@ -296,6 +298,10 @@ func (a *anthropicAgent) Review(ctx stdctx.Context, rc Context) (engine.ReviewOu
 
 		if turn >= maxTurns-1 {
 			if refused := refuseToolCalls(msg); len(refused) > 0 {
+				if refusedRounds >= maxRefusedRounds {
+					return engine.ReviewOutput{}, fmt.Errorf("agent: forced finalization produced no parseable findings, the model kept calling tools for %d rounds past the budget", refusedRounds)
+				}
+				refusedRounds++
 				slog.Info("agent: tool calls refused past the turn budget", "turn", turn+1, "max_turns", maxTurns, "refused", len(refused), "prompt_runes", anthropicPromptRunes(system, params.Messages), "reason_code", "tool_budget_reached")
 				params.Messages = append(params.Messages, anthropic.NewUserMessage(refused...))
 				continue
