@@ -55,6 +55,13 @@ comment with a new marker); subsequent re-runs dedupe normally. On a
 first M5 review **manually** (or off-hours) to absorb the one-time re-post before
 the next scheduled run.
 
+## [0.94.0](https://github.com/vanducng/miu-cr/compare/v0.93.1...v0.94.0) (2026-12-25)
+
+
+### Features
+
+* **engine:** review large diffs in batches and on the whole diff ([#376](https://github.com/vanducng/miu-cr/issues/376)) ([8827b18](https://github.com/vanducng/miu-cr/commit/8827b1845b8418e6217d203dd985d34305a710e8))
+
 ## [0.93.1](https://github.com/vanducng/miu-cr/compare/v0.93.0...v0.93.1) (2026-12-25)
 
 
