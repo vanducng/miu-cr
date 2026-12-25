@@ -259,6 +259,7 @@ type ReviewSubagents struct {
 	MaxParallel     int              `toml:"max_parallel,omitempty" yaml:"max_parallel,omitempty" json:"max_parallel,omitempty"`
 	MinFiles        int              `toml:"min_files,omitempty" yaml:"min_files,omitempty" json:"min_files,omitempty"`
 	MinContextBytes int              `toml:"min_context_bytes,omitempty" yaml:"min_context_bytes,omitempty" json:"min_context_bytes,omitempty"`
+	MaxBatchBytes   int              `toml:"max_batch_bytes,omitempty" yaml:"max_batch_bytes,omitempty" json:"max_batch_bytes,omitempty"`
 	RequireAll      *bool            `toml:"require_all,omitempty" yaml:"require_all,omitempty" json:"require_all,omitempty"`
 	Agents          []ReviewSubagent `toml:"agents,omitempty" yaml:"agents,omitempty" json:"agents,omitempty"`
 }

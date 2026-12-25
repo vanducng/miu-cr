@@ -114,6 +114,7 @@ mode = "auto"                  # off|auto|always
 max_parallel = 2               # default 2, capped at 8
 min_files = 8                  # auto threshold; 0 = default
 min_context_bytes = 60000      # auto threshold; 0 = default
+max_batch_bytes = 600000       # a larger pass is split into batches, in every mode; 0 = default
 require_all = true             # a failed subagent blocks approval and check success
 
 [[review.subagents.agents]]
@@ -139,7 +140,7 @@ Notes on specific keys:
 - `provider_retry` retries `429`, `5xx`, `529`, temporary transport errors, and a `400` saying the model provider is not registered yet or the run failed internally. It does not retry auth errors, genuinely invalid requests, content-policy errors, or cancellation.
 - `[review.tools]` retries transient tool failures such as temporary filesystem or process errors. Malformed calls, unknown tools, missing files, and cancellation are returned to the model immediately.
 - `symbol_context` is a read-only tool alongside `file_read` and `grep`. It answers code-intelligence lookups (symbols, definitions, references, call hierarchy, implementations, dependencies, Astro/Vue/Svelte components) from the reviewed git revision, so PR and staged reviews never read the live worktree.
-- Tools-less turns (the forced final answer, JSON repair) send the whole transcript. Some agent gateways flatten it into one prompt and reject it past about 80k characters, so miu-cr drops the oldest tool output, then shortens the oldest text, until it fits.
+- A turn sent without tools is limited by some agent gateways to about 80k characters. On the last turn, miu-cr withdraws the tools only when the whole transcript fits that limit. A larger review keeps its tools declared, so the model still sees the full diff, and any further tool call is refused. If the model still does not answer, the pass fails instead of answering from a cut diff.
 - Only these attributes can be defaulted. There is deliberately no `post` or `force` config, because write and repeat-spend defaults are footguns.
 
 ### Viewing and editing config

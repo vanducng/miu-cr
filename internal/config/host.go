@@ -663,6 +663,9 @@ func validateHostSubagents(path, field string, s ReviewSubagents) error {
 	if s.MinContextBytes < 0 {
 		return invalidHost(path, field+".min_context_bytes", strconv.Itoa(s.MinContextBytes), ">= 0")
 	}
+	if s.MaxBatchBytes < 0 {
+		return invalidHost(path, field+".max_batch_bytes", strconv.Itoa(s.MaxBatchBytes), ">= 0")
+	}
 	if len(s.Agents) > 8 {
 		return invalidHost(path, field+".agents", strconv.Itoa(len(s.Agents)), "at most 8 agents")
 	}

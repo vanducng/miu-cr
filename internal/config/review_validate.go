@@ -171,6 +171,9 @@ func validateReviewSubagents(s ReviewSubagents) error {
 	if s.MinContextBytes < 0 {
 		return invalidReview("subagents.min_context_bytes", fmt.Sprint(s.MinContextBytes), "an integer >= 0")
 	}
+	if s.MaxBatchBytes < 0 {
+		return invalidReview("subagents.max_batch_bytes", fmt.Sprint(s.MaxBatchBytes), "an integer >= 0")
+	}
 	if len(s.Agents) > 8 {
 		return invalidReview("subagents.agents", fmt.Sprint(len(s.Agents)), "at most 8 agents")
 	}

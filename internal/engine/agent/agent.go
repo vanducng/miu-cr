@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 	"time"
@@ -131,7 +132,7 @@ const (
 	// quote copied from the excerpt, never a full review.
 	relocateMaxTokens = 512
 
-	// Injected on the final tool turn (with tools withdrawn) so a budget-exhausted
+	// Injected on the final tool turn so a budget-exhausted
 	// large diff is forced to finalize into a real review, not a hard failure.
 	forceFinalizeNudge = "Tool budget reached. Reply now with ONLY the findings JSON {\"findings\":[...]} — no tools, no prose."
 )
@@ -256,9 +257,8 @@ func (a *anthropicAgent) Review(ctx stdctx.Context, rc Context) (engine.ReviewOu
 	emptyRounds := 0
 	var usage engine.Usage
 	maxTurns := toolTurns(rc.Tools)
-	// Loop past maxTurns by maxEmptyRounds: once tools are withdrawn on turn
-	// maxTurns-1 the forced finalize gets the same bounded JSON-repair rounds an
-	// interior turn gets (params.Tools stays nil), rather than discarding the whole
+	// Loop past maxTurns by maxEmptyRounds: the forced finalize gets the same bounded
+	// JSON-repair rounds an interior turn gets, rather than discarding the whole
 	// attempt to a full retry on one non-JSON reply.
 	for turn := 0; turn < maxTurns+maxEmptyRounds; turn++ {
 		if err := ctx.Err(); err != nil {
@@ -266,12 +266,14 @@ func (a *anthropicAgent) Review(ctx stdctx.Context, rc Context) (engine.ReviewOu
 		}
 		rc.progress(fmt.Sprintf("thinking… (turn %d)", turn+1))
 
-		// Final allowed turn: withdraw the tools so the model can no longer keep
-		// exploring and must answer, and fold the finalize nudge into the trailing
-		// user turn (the loop invariant guarantees the last message is user-role,
-		// so this avoids an illegal consecutive user message).
+		// Fold the finalize nudge into the trailing user turn (the loop invariant
+		// guarantees the last message is user-role, so this avoids an illegal
+		// consecutive user message).
 		if turn == maxTurns-1 {
-			params.Tools = nil
+			// A tools-less turn is cut to flattenedPromptRunes, so a larger review keeps its tools declared and has further calls refused.
+			if anthropicPromptRunes(system, params.Messages) <= flattenedPromptRunes {
+				params.Tools = nil
+			}
 			last := len(params.Messages) - 1
 			params.Messages[last].Content = append(params.Messages[last].Content, anthropic.NewTextBlock(forceFinalizeNudge))
 		}
@@ -291,6 +293,14 @@ func (a *anthropicAgent) Review(ctx stdctx.Context, rc Context) (engine.ReviewOu
 		usage.CacheReadTokens += msg.Usage.CacheReadInputTokens
 		usage.CacheCreationTokens += msg.Usage.CacheCreationInputTokens
 		params.Messages = append(params.Messages, msg.ToParam())
+
+		if turn >= maxTurns-1 {
+			if refused := refuseToolCalls(msg); len(refused) > 0 {
+				slog.Info("agent: tool calls refused past the turn budget", "turn", turn+1, "max_turns", maxTurns, "refused", len(refused), "prompt_runes", anthropicPromptRunes(system, params.Messages), "reason_code", "tool_budget_reached")
+				params.Messages = append(params.Messages, anthropic.NewUserMessage(refused...))
+				continue
+			}
+		}
 
 		toolResults, finalText := a.dispatch(ctx, rc, turn, msg)
 		if len(toolResults) == 0 {
@@ -313,6 +323,16 @@ func (a *anthropicAgent) Review(ctx stdctx.Context, rc Context) (engine.ReviewOu
 		params.Messages = append(params.Messages, anthropic.NewUserMessage(toolResults...))
 	}
 	return engine.ReviewOutput{}, fmt.Errorf("agent: forced finalization produced no parseable findings after %d turns", maxTurns+maxEmptyRounds)
+}
+
+func refuseToolCalls(msg *anthropic.Message) []anthropic.ContentBlockParamUnion {
+	var refused []anthropic.ContentBlockParamUnion
+	for _, block := range msg.Content {
+		if block.Type == "tool_use" {
+			refused = append(refused, anthropic.NewToolResultBlock(block.ID, forceFinalizeNudge, true))
+		}
+	}
+	return refused
 }
 
 // RepairPatch issues one tools-less, code-only completion (system =

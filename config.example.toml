@@ -150,6 +150,7 @@ default_provider = "anthropic"
 # max_parallel = 2               # default 2, capped at 8
 # min_files = 8                  # auto threshold; 0 uses default
 # min_context_bytes = 60000      # auto threshold; 0 uses default
+# max_batch_bytes = 600000       # a larger pass is split into batches, in every mode; 0 uses default
 # require_all = true             # failed subagent prevents approval/check success
 #
 # [[review.subagents.agents]]

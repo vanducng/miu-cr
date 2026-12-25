@@ -4,6 +4,7 @@ import (
 	stdctx "context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -35,6 +36,8 @@ type subagentPlan struct {
 	name           string
 	operatorPrompt string
 	files          []diff.Diff
+	partial        bool
+	skip           error
 }
 
 type subagentRunResult struct {
@@ -48,23 +51,32 @@ type subagentRunResult struct {
 }
 
 func (e *Engine) reviewPasses(ctx stdctx.Context, req Request, selected []diff.Diff, assembled enginectx.AssembledContext, shared reviewSharedContext) (ReviewOutput, int64, map[string]any, error) {
-	if !useSubagents(req.Subagents, len(selected), len(assembled.Text)) {
+	scoped := useSubagents(req.Subagents, len(selected), len(assembled.Text))
+	plans := []subagentPlan{{name: "default", files: selected}}
+	if scoped {
+		plans = planSubagents(req.Subagents, selected)
+	}
+	opts := enginectx.AssembleOptions{
+		TokenBudget:  subagentDiffBudget(req, shared),
+		ExpandWindow: req.ExpandWindow,
+		UseXML:       req.PromptFormat == "xml",
+	}
+	plans = splitLargePlans(plans, maxBatchBytes(req.Subagents), opts)
+	if len(plans) == 1 && !scoped {
 		out, ms, err := e.reviewOnce(ctx, req, assembled.Text, shared, req.OperatorPrompt, req.Instruction, shared.trace)
-		return out, ms, nil, err
+		if !requestTooLarge(err) || len(selected) < 2 {
+			return out, ms, nil, err
+		}
+		first, second := halvePlan(plans[0])
+		plans = []subagentPlan{first, second}
 	}
 
-	plans := planSubagents(req.Subagents, selected)
-	if len(plans) == 0 {
-		out, ms, err := e.reviewOnce(ctx, req, assembled.Text, shared, req.OperatorPrompt, req.Instruction, shared.trace)
-		return out, ms, nil, err
-	}
-
-	req.progress(fmt.Sprintf("reviewing with %d subagents...", len(plans)))
+	req.progress(fmt.Sprintf("reviewing in %d passes...", len(plans)))
 	start := time.Now()
-	results := runSubagentPlans(ctx, e, req, plans, shared)
+	results := runSubagentPlans(ctx, e, req, plans, shared, opts)
 	mergeSubagentTraces(shared.trace, results)
 	elapsedMS := time.Since(start).Milliseconds()
-	stats := subagentStats(results, elapsedMS, req.Subagents.RequireAll)
+	stats := subagentStats(results, elapsedMS, req.Subagents.RequireAll || !scoped)
 	out, firstErr, okCount := mergeSubagentOutputs(results)
 	if okCount == 0 && firstErr != nil {
 		return ReviewOutput{}, elapsedMS, stats, firstErr
@@ -151,8 +163,8 @@ func planSubagents(cfg SubagentConfig, selected []diff.Diff) []subagentPlan {
 	return plans
 }
 
-func runSubagentPlans(ctx stdctx.Context, e *Engine, req Request, plans []subagentPlan, shared reviewSharedContext) []subagentRunResult {
-	results := make([]subagentRunResult, len(plans))
+func runSubagentPlans(ctx stdctx.Context, e *Engine, req Request, plans []subagentPlan, shared reviewSharedContext, opts enginectx.AssembleOptions) []subagentRunResult {
+	results := make([][]subagentRunResult, len(plans))
 	limit := req.Subagents.MaxParallel
 	if limit <= 0 {
 		limit = defaultSubagentMaxParallel
@@ -171,34 +183,16 @@ func runSubagentPlans(ctx stdctx.Context, e *Engine, req Request, plans []subage
 			defer wg.Done()
 			select {
 			case <-ctx.Done():
-				results[i] = subagentRunResult{name: plan.name, files: len(plan.files), err: ctx.Err()}
+				results[i] = []subagentRunResult{{name: plan.name, files: len(plan.files), err: ctx.Err()}}
 				return
 			case sem <- struct{}{}:
 			}
 			defer func() { <-sem }()
-			assembled := enginectx.AssembleContext(plan.files, enginectx.AssembleOptions{
-				TokenBudget:  subagentDiffBudget(req, shared),
-				ExpandWindow: req.ExpandWindow,
-				UseXML:       req.PromptFormat == "xml",
-			})
-			var trace *ReviewTrace
-			if shared.trace != nil {
-				trace = &ReviewTrace{Sink: subagentTraceSink(plan.name, shared.trace.Sink)}
-			}
-			out, ms, err := e.reviewOnce(ctx, req, assembled.Text, shared, joinPrompt(req.OperatorPrompt, plan.operatorPrompt), subagentInstruction(req.Instruction, plan), trace)
-			results[i] = subagentRunResult{
-				name:    plan.name,
-				files:   len(plan.files),
-				out:     out,
-				ms:      ms,
-				err:     err,
-				context: assembled,
-				trace:   trace,
-			}
+			results[i] = e.runPlan(ctx, req, plan, shared, opts, maxBatchHalvings)
 		}(i, plan)
 	}
 	wg.Wait()
-	return results
+	return slices.Concat(results...)
 }
 
 func subagentTraceSink(name string, sink func(step string, payload any)) func(step string, payload any) {
@@ -369,6 +363,9 @@ func joinPrompt(base, extra string) string {
 
 func subagentInstruction(base string, plan subagentPlan) string {
 	scope := fmt.Sprintf("Subagent %q: review only this subagent's diff scope. Use tools only for context that affects these files.", plan.name)
+	if plan.partial {
+		scope += " This scope is one part of a larger diff. The other changed files are reviewed in other parts, so open them with the tools when a change here depends on them, and report findings only for files in this part."
+	}
 	if strings.TrimSpace(base) == "" {
 		return scope
 	}

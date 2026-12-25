@@ -396,6 +396,7 @@ type SubagentConfig struct {
 	MaxParallel     int
 	MinFiles        int
 	MinContextBytes int
+	MaxBatchBytes   int
 	RequireAll      bool
 	Agents          []SubagentSpec
 }

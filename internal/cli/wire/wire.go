@@ -1247,6 +1247,7 @@ func engineSubagents(in config.ReviewSubagents) engine.SubagentConfig {
 		MaxParallel:     in.MaxParallel,
 		MinFiles:        in.MinFiles,
 		MinContextBytes: in.MinContextBytes,
+		MaxBatchBytes:   in.MaxBatchBytes,
 		RequireAll:      true,
 	}
 	if in.RequireAll != nil {

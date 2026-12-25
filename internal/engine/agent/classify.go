@@ -100,6 +100,8 @@ func requestTooLargeMsg(msg string) bool {
 		"prompt is too long",
 		"exceeds the context window",
 		"maximum context length",
+		"conversation too long",
+		"no longer fits in the model's context window",
 	} {
 		if strings.Contains(s, phrase) {
 			return true
