@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 	"time"
@@ -295,6 +296,7 @@ func (a *anthropicAgent) Review(ctx stdctx.Context, rc Context) (engine.ReviewOu
 
 		if turn >= maxTurns-1 {
 			if refused := refuseToolCalls(msg); len(refused) > 0 {
+				slog.Info("agent: tool calls refused past the turn budget", "turn", turn+1, "max_turns", maxTurns, "refused", len(refused), "prompt_runes", anthropicPromptRunes(system, params.Messages), "reason_code", "tool_budget_reached")
 				params.Messages = append(params.Messages, anthropic.NewUserMessage(refused...))
 				continue
 			}
