@@ -59,7 +59,17 @@ func TestLargeReviewThatNeverAnswersFails(t *testing.T) {
 	fc := &stubbornAnthropic{}
 	a := &anthropicAgent{client: fc, model: "claude-test"}
 	_, err := a.Review(stdctx.Background(), Context{Text: strings.Repeat("x", 2*flattenedPromptRunes), RepoDir: t.TempDir(), Tools: config.ReviewTools{MaxTurns: &maxTurns}})
-	if err == nil || !strings.Contains(err.Error(), "finalization") || len(fc.sent) != maxTurns+maxEmptyRounds {
+	if err == nil || !strings.Contains(err.Error(), "finalization") || len(fc.sent) != maxTurns+maxRefusedRounds {
 		t.Fatalf("calls = %d, err = %v", len(fc.sent), err)
+	}
+}
+
+func TestLargeReviewOutlastsQueuedToolCalls(t *testing.T) {
+	maxTurns := 2
+	fc := &stubbornAnthropic{answerAt: maxTurns + 3*maxEmptyRounds}
+	a := &anthropicAgent{client: fc, model: "claude-test"}
+	out, err := a.Review(stdctx.Background(), Context{Text: strings.Repeat("x", 2*flattenedPromptRunes), RepoDir: t.TempDir(), Tools: config.ReviewTools{MaxTurns: &maxTurns}})
+	if err != nil || len(out.Findings) != 1 {
+		t.Fatalf("findings = %d after %d calls, err = %v", len(out.Findings), len(fc.sent), err)
 	}
 }
