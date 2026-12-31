@@ -16,26 +16,24 @@ import (
 	"github.com/vanducng/miu-cr/internal/engine/gitcmd"
 )
 
-var (
-	diffHeaderRe = regexp.MustCompile(`^diff --git a/(.+?) b/(.+)$`)
-	// quoted form git emits for paths with non-ASCII/control bytes:
-	// `diff --git "a/caf\303\251.go" "b/caf\303\251.go"`.
-	diffHeaderQuotedRe = regexp.MustCompile(`^diff --git ("a/.*") ("b/.*")$`)
-)
+// git C-quotes a name with a quote mark, a control or a non-ASCII byte, each side of the header by itself; no
+// core.quotepath setting unquotes all of them.
+var diffHeaderRe = regexp.MustCompile(`^diff --git ("a/(?:[^"\\]|\\.)*"|a/.+?) ("b/(?:[^"\\]|\\.)*"|b/.+)$`)
 
-// parseDiffHeader matches a `diff --git` header line and returns the unquoted
-// old/new paths. It handles both the bare form (`a/x b/x`) and git's C-quoted
-// form for paths with non-ASCII or control bytes (`"a/x" "b/x"`), which no
-// core.quotepath setting unquotes. ok is false when line is not a header.
+// parseDiffHeader returns the unquoted old and new paths of a `diff --git` line. ok is false when line is not a header.
 func parseDiffHeader(line string) (oldPath, newPath string, ok bool) {
-	if m := diffHeaderRe.FindStringSubmatch(line); m != nil {
-		return m[1], m[2], true
+	m := diffHeaderRe.FindStringSubmatch(line)
+	if m == nil {
+		return "", "", false
 	}
-	if m := diffHeaderQuotedRe.FindStringSubmatch(line); m != nil {
-		return strings.TrimPrefix(unquoteGitPath(m[1]), "a/"),
-			strings.TrimPrefix(unquoteGitPath(m[2]), "b/"), true
+	return strings.TrimPrefix(gitPath(m[1]), "a/"), strings.TrimPrefix(gitPath(m[2]), "b/"), true
+}
+
+func gitPath(s string) string {
+	if strings.HasPrefix(s, `"`) {
+		return unquoteGitPath(s)
 	}
-	return "", "", false
+	return s
 }
 
 // unquoteGitPath decodes a git C-quoted path (octal byte escapes, standard C
@@ -92,12 +90,16 @@ func ParseDiffText(ctx context.Context, diffText, repoDir, ref string, runner *g
 	}
 
 	for _, line := range lines {
-		if oldPath, newPath, ok := parseDiffHeader(line); ok {
+		if strings.HasPrefix(line, "diff --git ") {
 			flush()
-			current = &Diff{OldPath: oldPath, NewPath: newPath}
-		} else if strings.HasPrefix(line, "diff --git ") {
-			fmt.Fprintln(os.Stderr, config.RedactString(
-				fmt.Sprintf("[miucr] WARNING: unparseable diff header, file dropped from review: %s", line)))
+			// The lines of a file whose header cannot be read must not run into the file before it.
+			current = nil
+			if oldPath, newPath, ok := parseDiffHeader(line); ok {
+				current = &Diff{OldPath: oldPath, NewPath: newPath}
+			} else {
+				fmt.Fprintln(os.Stderr, config.RedactString(
+					fmt.Sprintf("[miucr] WARNING: unparseable diff header, file dropped from review: %s", line)))
+			}
 		}
 		if current == nil {
 			continue
@@ -111,10 +113,10 @@ func ParseDiffText(ctx context.Context, diffText, repoDir, ref string, runner *g
 		case strings.HasPrefix(line, "deleted file mode "):
 			current.IsDeleted = true
 		case strings.HasPrefix(line, "rename from "):
-			current.OldPath = strings.TrimPrefix(line, "rename from ")
+			current.OldPath = gitPath(strings.TrimPrefix(line, "rename from "))
 			current.IsRenamed = true
 		case strings.HasPrefix(line, "rename to "):
-			current.NewPath = strings.TrimPrefix(line, "rename to ")
+			current.NewPath = gitPath(strings.TrimPrefix(line, "rename to "))
 			current.IsRenamed = true
 		case line == "--- /dev/null":
 			current.IsNew = true
