@@ -1,3 +1,6 @@
+// Derived from Open Code Review (github.com/alibaba/open-code-review, internal/diff/git.go),
+// Copyright 2026 Alibaba, Apache License 2.0. Changed for miu-cr.
+
 package diff
 
 import (

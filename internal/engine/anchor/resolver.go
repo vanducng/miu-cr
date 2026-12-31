@@ -1,3 +1,6 @@
+// Derived from Open Code Review (github.com/alibaba/open-code-review, internal/diff/resolver.go),
+// Copyright 2026 Alibaba, Apache License 2.0. Changed for miu-cr.
+
 // Package anchor re-anchors model findings to line numbers by matching their
 // QuotedCode against the reviewed revision's diff hunks and file content.
 package anchor

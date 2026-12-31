@@ -50,6 +50,11 @@ miu config, state, and rules ALWAYS live under the `miu/cr` namespace:
 - **Repo-level:** `.miu/cr/**` — e.g. `.miu/cr/rules/*.md`. Never introduce a flat `.miucr/` directory.
 - **User-level:** `~/.config/miu/cr/**` — `config.toml`, `state.db`, `rules/`. Matches the miu family (miu-db uses `~/.config/miu/db`); built via `os.UserHomeDir()` + `.config/miu/cr`, NOT `os.UserConfigDir()` (which differs on macOS).
 
+## Code from Open Code Review
+
+Parts of `internal/engine` are derived from alibaba/open-code-review (Apache-2.0). Keep the notice at the head of
+each such file, and `NOTICE`: the licence asks for both.
+
 ## Engineering conventions
 
 - **Pure-Go, `CGO_ENABLED=0`** — no cgo deps (SQLite is `modernc.org/sqlite`); the static-binary invariant is CI-asserted. Don't add a module when a promote/stdlib/existing-dep works.

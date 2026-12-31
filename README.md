@@ -51,4 +51,5 @@ go test ./...          # table tests + fakes, no live network or LLM
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE).
+Apache-2.0. See [LICENSE](LICENSE). Parts of the diff and line-anchoring code and their tests are derived from
+[alibaba/open-code-review](https://github.com/alibaba/open-code-review) (Apache-2.0); see [NOTICE](NOTICE).

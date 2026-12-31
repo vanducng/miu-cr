@@ -35,6 +35,8 @@ func (e *Engine) recoverAnchors(ctx stdctx.Context, anchored []Finding, selected
 		return anchored, out
 	}
 
+	// This table of files by path is derived from Open Code Review (internal/diff/resolver.go),
+	// Copyright 2026 Alibaba, Apache License 2.0. Changed for miu-cr.
 	byPath := make(map[string]*diff.Diff, len(selected))
 	for i := range selected {
 		d := &selected[i]
