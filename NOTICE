@@ -3,3 +3,15 @@ Copyright 2026 Duc Nguyen (https://github.com/vanducng)
 
 Licensed under the Apache License, Version 2.0 (the "License").
 You may obtain a copy of the License in the LICENSE file in this repository.
+
+---
+
+This product includes code derived from:
+  Open Code Review (alibaba/open-code-review)
+  https://github.com/alibaba/open-code-review
+  Copyright 2026 Alibaba
+  Licensed under the Apache License, Version 2.0.
+
+Files of internal/engine/diff and internal/engine/anchor, and a part of
+internal/engine/relocate.go, are derived from it and have been changed. Each says
+so where it stands.

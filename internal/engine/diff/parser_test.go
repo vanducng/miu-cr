@@ -1,8 +1,12 @@
+// Derived from Open Code Review (github.com/alibaba/open-code-review, internal/diff/parser_test.go),
+// Copyright 2026 Alibaba, Apache License 2.0. Changed for miu-cr.
+
 package diff
 
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/vanducng/miu-cr/internal/cli/clierr"
@@ -278,5 +282,58 @@ index 1111111..2222222 100644
 	}
 	if diffs[0].IsBinary {
 		t.Errorf("IsBinary = true, want false (content substring is not a binary marker)")
+	}
+}
+
+// git quotes each side of the header by itself: a name with a quote mark beside a plain one.
+func TestParseDiffText_OneSideQuoted(t *testing.T) {
+	before := "diff --git a/before.go b/before.go\n" +
+		"index 1111111..2222222 100644\n" +
+		"--- a/before.go\n" +
+		"+++ b/before.go\n" +
+		"@@ -1,1 +1,1 @@\n" +
+		"-a\n" +
+		"+b\n"
+	for name, tc := range map[string]struct{ header, from, to, old, new string }{
+		"renamed to a quote mark":   {`diff --git a/plain.go "b/qu\"ote.go"`, "plain.go", `"qu\"ote.go"`, "plain.go", `qu"ote.go`},
+		"renamed from a quote mark": {`diff --git "a/qu\"ote.go" b/plain.go`, `"qu\"ote.go"`, "plain.go", `qu"ote.go`, "plain.go"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			diffText := before + tc.header + "\n" +
+				"similarity index 100%\n" +
+				"rename from " + tc.from + "\n" +
+				"rename to " + tc.to + "\n"
+			diffs, err := ParseDiffText(context.Background(), diffText, t.TempDir(), "", nil)
+			if err != nil {
+				t.Fatalf("ParseDiffText: %v", err)
+			}
+			if len(diffs) != 2 {
+				t.Fatalf("expected 2 diffs, got %d: %+v", len(diffs), diffs)
+			}
+			if d := diffs[0]; d.OldPath != "before.go" || d.NewPath != "before.go" || d.IsRenamed {
+				t.Errorf("the file before took over the next one's lines: %+v", d)
+			}
+			if d := diffs[1]; d.OldPath != tc.old || d.NewPath != tc.new || !d.IsRenamed {
+				t.Errorf("renamed = %q to %q, want %q to %q", d.OldPath, d.NewPath, tc.old, tc.new)
+			}
+		})
+	}
+}
+
+func TestParseDiffText_UnparseableHeaderLeavesTheFileBeforeAlone(t *testing.T) {
+	diffText := "diff --git a/before.go b/before.go\n" +
+		"@@ -1,1 +1,1 @@\n" +
+		"-a\n" +
+		"+b\n" +
+		"diff --git mangled-no-prefixes\n" +
+		"rename from x.go\n" +
+		"rename to y.go\n" +
+		"+c\n"
+	diffs, err := ParseDiffText(context.Background(), diffText, t.TempDir(), "", nil)
+	if err != nil {
+		t.Fatalf("ParseDiffText: %v", err)
+	}
+	if len(diffs) != 1 || diffs[0].NewPath != "before.go" || diffs[0].Insertions != 1 || strings.Contains(diffs[0].Diff, "mangled") {
+		t.Fatalf("the unreadable file's lines ran into the one before: %+v", diffs)
 	}
 }
